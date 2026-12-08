@@ -8,7 +8,7 @@ engine/jungsi-data.js	595124	7f98ff4f9b1019c8
 engine/jungsi-official.js	444212	80f6c367a16c689c
 engine/jungsi-ratio2027.js	40349	b0bee50a1fa06c0b
 engine/jungsi-susi-links.js	17543	4b8eaaa9f1a20f58
-index.html	2123	3db9ba0fb564a900
+index.html	2105	43399d5a17f8b5eb
 jungsi.html	64354	a566b81be8ee5762
 notice.html	1419	959766e10dc37b06
 report.html	1451	93938b81ace48210
