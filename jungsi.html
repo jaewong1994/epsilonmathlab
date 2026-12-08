@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>정시 지원 · 입실론 입시연구소</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="mast"></div>
+<main class="wrap">
+  <div class="phead">
+    <h1>정시 지원 <span>—</span> 배치표</h1>
+    <div class="meta" id="pmeta"></div>
+  </div>
+  <section class="stepin" id="step-in" aria-label="점수 넣기"><form id="cond" onsubmit="return false" autocomplete="off"></form></section>
+  <p class="status" id="status" aria-live="polite"></p>
+  <div class="layout" id="grid">
+    <aside class="col-text" id="tcol"><div class="stick"><div id="step-out" tabindex="-1"></div></div></aside>
+    <section class="col-sheet" id="sheet" aria-label="지면">
+      <div class="sheet-sec" id="rec"></div>
+      <section class="sheet-sec" id="gsec" aria-label="군 × 판정 배치표">
+        <div class="gtitle"><h2>군 × 판정 배치표</h2><label id="trk" hidden>계열<select class="fld" id="t-track"><option value="전체">전체</option><option value="인문">인문</option><option value="자연">자연</option></select></label></div>
+        <ul class="legend"><li>가·나·다군에서 한 곳씩 골라요. 위 줄일수록 안전해요.</li><li>‘내 점수 − 작년 컷’이 +면 여유가 있어요. 줄을 누르면 자세히 나와요.</li></ul>
+        <div id="grid2"></div>
+        <div class="hardrow" id="hardrow" hidden></div>
+        <div id="dtl" class="dtlhost"></div>
+      </section>
+    </section>
+  </div>
+  <section class="sp" id="span" aria-labelledby="span-h" hidden></section>
+  <div id="step-more" hidden></div>
+  <p class="creditl" id="credit"></p>
+</main>
+<div id="foot"></div>
+
+<script src="engine/jungsi-data.js"></script>
+<script src="engine/jungsi-data-ext.js"></script>
+<script src="engine/jungsi-official.js"></script>
+<script src="engine/jungsi-ratio2027.js"></script>
+<script src="engine/jungsi-susi-links.js"></script>
+<script src="engine/ep-jungsi.js"></script>
+<script src="engine/ep-chance.js"></script>
+<script src="app.js"></script>
+<script>
+(function () {
+  "use strict";
+  var esc = EPC.esc, ST = EPC.load(), S = ST.jungsi;
+  EPC.mount("jungsi.html");
+  var meta = EP.jungsi.meta, subj = EP.jungsi.subjects();
+  var T = { q: "", uni: "", sort: "diff", track: "전체", gun: "가", hard: false, fq: "", funi: "", fsort: "diff", flim: 10 };
+  var OUT = null, INP = null, SHOWN = {}, OPEN = null, RIDX = {}, TOPR = {}, DHOST = null, lastBtn = null, LASTKEY = "", runId = 0, FIND = null;
+  var CH = EPC.ch, CT = EPC.chart, CHM = EP.chance.meta;
+  var $ = function (id) { return document.getElementById(id); };
+  var VK = ["good", "ok", "try", "hard", "lotto"];
+  var CRIT = { good: "+0.5 이상", ok: "−1 이상", "try": "−3 이상", hard: "−4 이상", lotto: "−7 이상" };
+  var n1 = EPC.f1, sg = EPC.signed, MAIN = document.querySelector("main");
+  function cnum(n) { return Number(n).toLocaleString(); }
+  function mob() { return EPC.mq("(max-width:700px)"); }
+
+  EPC.meta($("pmeta"), [[meta.targetYear + "학년도", esc(meta.universities) + "개 대학, " + esc(meta.unitsText) + "개 모집단위"]]);
+  $("credit").textContent = meta.creditShort || meta.credit || "";
+
+  /* ---------------- 입력표 ---------------- */
+  var tamGroups = ["사회탐구", "과학탐구"];
+  var AREAS = [
+    { k: "kor", n: "국어", sk: "korSubj", list: subj.kor, none: "선택 안 함", max: 100 },
+    { k: "math", n: "수학", sk: "mathSubj", list: subj.math, none: "선택 안 함", max: 100 },
+    { k: "t1", n: "탐구 1", sk: "t1Subj", tam: true, none: "과목 선택", max: 50 },
+    { k: "t2", n: "탐구 2", sk: "t2Subj", tam: true, none: "과목 선택", max: 50 }
+  ];
+  function optSel(v, cur, label) { return '<option value="' + esc(v) + '"' + (String(v) === String(cur) ? " selected" : "") + ">" + esc(label == null ? v : label) + "</option>"; }
+  function subjSelect(a) {
+    var cur = S.est[a.sk] || "", h = '<select class="fld' + (cur ? "" : " empty") + '" id="f-' + a.sk + '">' + optSel("", cur, a.none);
+    if (a.tam) tamGroups.forEach(function (g) { h += '<optgroup label="' + g + '">' + (subj.tam[g] || []).map(function (x) { return optSel(x, cur, EPC.vis(x)); }).join("") + "</optgroup>"; });
+    else h += a.list.map(function (x) { return optSel(x, cur, EPC.vis(x)); }).join("");
+    return h + "</select>";
+  }
+  function condHtml() {
+    var est = S.mode === "est";
+    function md(v, l) { return '<label><input type="radio" name="mode" value="' + v + '"' + (S.mode === v ? " checked" : "") + "><span>" + l + "</span></label>"; }
+    var h = '<div class="modes" role="radiogroup" aria-label="방식"><span class="ml">방식</span>' + md("pct", "성적표 백분위") + md("est", "가채점 원점수") + "</div>";
+    h += '<div class="sin"><span class="rl r2">선택과목</span><span class="rl r3">' + (est ? "원점수" : "백분위") + "</span>";
+    AREAS.forEach(function (a, i) {
+      var id = "f-" + a.k + (est ? "Raw" : ""), v = est ? S.est[a.k + "Raw"] : S.pct[a.k], mx = est ? a.max : 100;
+      h += '<div class="ar" style="--c:' + (i + 2) + '"><span class="an">' + a.n + '</span><div class="ss"><label class="sr" for="f-' + a.sk + '">' + a.n + " 선택과목</label>" + subjSelect(a) + "</div>" +
+        '<div class="sv"><label class="sr" for="' + id + '">' + a.n + " " + (est ? "원점수" : "백분위") + '</label><input class="fld" id="' + id + '" type="number" inputmode="decimal" min="0" max="' + mx + '" step="1" placeholder="0~' + mx + '" value="' + esc(v) + '"></div></div>';
+    });
+    h += '<div class="ar" style="--c:6"><span class="an">영어</span><div class="ss na" aria-hidden="true">—</div><div class="sv"><label class="sr" for="f-eng">영어 등급</label><select class="fld' + (EPC.empty(S.eng) ? " empty" : "") + '" id="f-eng">' + optSel("", S.eng, "등급") + subj.eng.map(function (x) { return optSel(x, S.eng, x + "등급"); }).join("") + "</select></div></div>";
+    h += '<div class="gc"><button type="button" class="btn" id="go">결과 보기</button></div></div>';
+    if (!est) h += '<p class="fine under-in">국어 선택과목은 판정과 무관해요.</p>';
+    h += '<details class="fold more-d" id="more"><summary id="moresum"></summary><dl class="cond">' +
+      '<div class="r"><dt><label for="f-track">전형</label></dt><dd><select class="fld" id="f-track">' + subj.tracks.map(function (x) { return optSel(x.value, S.track, x.label); }).join("") + "</select></dd></div>" +
+      '<div class="r"><dt><label for="f-gender">성별</label></dt><dd><select class="fld" id="f-gender">' + optSel("", S.gender || "", "선택 안 함") + optSel("m", S.gender || "", "남학생") + optSel("f", S.gender || "", "여학생") + '</select><span class="fine" id="gnote"></span></dd></div>' +
+      '<div class="r"><dt><label for="f-field">희망 전공</label></dt><dd><select class="fld" id="f-field"><option value="">전체</option>' + subj.fields.map(function (x) { return optSel(x, S.field || "", x); }).join("") + "</select></dd></div>" +
+      '<div class="r"><dt>범위</dt><dd><label class="chk"><input type="checkbox" id="f-tam1"' + (S.tam1 ? " checked" : "") + ">탐구 1과목만 반영</label></dd></div></dl>" +
+      '<button type="button" class="lnk" id="reset">처음 값으로</button></details>';
+    return h;
+  }
+  function moreSummary() {
+    var tr = S.track === "rural" ? "농어촌전형" : "일반전형", g = S.gender === "m" ? "남학생" : S.gender === "f" ? "여학생" : "성별 선택 안 함";
+    /* 기본값과 다른 조건만 보인다 */
+    $("moresum").innerHTML = "<span>조건 더 보기</span>" + [S.track === "rural" ? tr : "", S.gender ? g : "", S.field ? esc(S.field) : "", S.tam1 ? "탐구 1과목만 반영" : ""].filter(Boolean).map(function (x) { return "<span class=\"ms\">" + x + "</span>"; }).join("");
+  }
+  function drawCond(focusId) {
+    var wasOpen = $("more") && $("more").open;
+    $("cond").innerHTML = condHtml(); moreSummary();
+    if (wasOpen) $("more").open = true;
+    if (focusId && $(focusId)) $(focusId).focus();
+  }
+  function readCond(t) {
+    var id = t.id || "", k = id.slice(2);
+    if (t.name === "mode") { S.mode = t.value; return "mode"; }
+    if (id.indexOf("f-") !== 0) return false;
+    var v = t.type === "checkbox" ? t.checked : t.value;
+    if (/^(kor|math|t1|t2)$/.test(k)) S.pct[k] = v === "" ? "" : Number(v);
+    else if (/Raw$/.test(k)) S.est[k] = v === "" ? "" : Number(v);
+    else if (/Subj$/.test(k)) {
+      S.est[k] = v;
+      if (k !== "korSubj") { if (v) S[k] = v; else delete S[k]; }
+      t.classList.toggle("empty", !v);
+    } else if (k === "eng") { S.eng = v === "" ? "" : Number(v); t.classList.toggle("empty", v === ""); }
+    else if (k === "field") S.field = v || null;
+    else if (k === "gender") S.gender = v || null;
+    else if (k === "tam1") S.tam1 = !!v;
+    else if (k === "track") S.track = v;
+    else return false;
+    return true;
+  }
+  function touch() { if (ST.entered.jungsi !== true) ST.entered.jungsi = true; EPC.save(ST); moreSummary(); }
+  var runSoon = EPC.debounce(function () { run(true); }, 600);
+  $("cond").addEventListener("input", function (e) {
+    var t = e.target; if (t.tagName !== "INPUT" || t.type !== "number") return;
+    if (readCond(t)) { touch(); runSoon(); }
+  });
+  $("cond").addEventListener("change", function (e) {
+    var t = e.target, r = readCond(t); if (!r) return;
+    touch();
+    if (r === "mode") { drawCond(); var c = document.querySelector('input[name="mode"]:checked'); if (c) c.focus(); }
+    run(true);
+  });
+  $("cond").addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("button"); if (!b) return;
+    if (b.id === "go") go(); else if (b.id === "reset") resetAll();
+  });
+  function resetAll() {
+    ST.jungsi = JSON.parse(JSON.stringify(EPC.DEF.jungsi)); S = ST.jungsi; ST.entered.jungsi = false; EPC.save(ST);
+    OUT = null; LASTKEY = ""; drawCond("f-kor"); run(false);
+  }
+  function exampleOn() {
+    var ex = EPC.EX.jungsi; ST.jungsi = JSON.parse(JSON.stringify(EPC.DEF.jungsi)); S = ST.jungsi;
+    S.mode = ex.mode; S.track = ex.track; S.gender = ex.gender; S.eng = ex.eng; Object.keys(ex.pct).forEach(function (k) { S.pct[k] = ex.pct[k]; });
+    ST.entered.jungsi = "example"; EPC.save(ST); drawCond(); run(false, true);
+  }
+
+  /* ---------------- 엔진 전달 ---------------- */
+  function inputObj(q, uni, sort) {
+    var o = { mode: S.mode, track: S.track, gender: S.gender || null, tam1: !!S.tam1, q: q || "", uni: uni || undefined, sort: sort || "diff", verdict: "all", pctConfirmed: true };
+    if (S.field) o.fields = [S.field];
+    if (!EPC.empty(S.eng)) o.eng = Number(S.eng);
+    if (S.mode === "est") { o.est = {}; Object.keys(S.est).forEach(function (k) { var v = S.est[k]; if (EPC.empty(v)) return; o.est[k] = /Raw$/.test(k) ? Number(v) : v; }); }
+    else { o.pct = {}; ["kor", "math", "t1", "t2"].forEach(function (k) { if (!EPC.empty(S.pct[k])) o.pct[k] = Number(S.pct[k]); }); }
+    ["mathSubj", "t1Subj", "t2Subj"].forEach(function (k) { if (S.est[k]) o[k] = S.est[k]; });
+    return o;
+  }
+  function missing() {
+    var m = [], est = S.mode === "est";
+    [["kor", "국어"], ["math", "수학"], ["t1", "탐구 1"], ["t2", "탐구 2"]].forEach(function (a) { if (EPC.empty(est ? S.est[a[0] + "Raw"] : S.pct[a[0]])) m.push([a[1], "f-" + a[0] + (est ? "Raw" : "")]); });
+    if (EPC.empty(S.eng)) m.push(["영어", "f-eng"]);
+    return m;
+  }
+  function vmap(o) { var m = {}; (o.rows || []).forEach(function (r) { m[r.id] = r.verdict || ""; }); return m; }
+
+  function run(flash, force) {
+    var miss = missing();
+    if (miss.length) { OUT = null; INP = null; LASTKEY = ""; renderEmpty(miss); return; }
+    var inp = inputObj(), key = JSON.stringify(inp);
+    if (OUT && key === LASTKEY && !force) return;
+    var id = ++runId, prev = flash && OUT ? EPFX.snap(MAIN) : null, prevV = flash && OUT ? vmap(OUT) : null;
+    $("status").setAttribute("aria-busy", "true");
+    /* 결과가 이미 있으면 내용은 그대로 두고 옅게만 한다(상태 줄 높이가 바뀌면 아래 화면이 들썩인다) */
+    if (OUT) $("status").classList.add("busy"); else $("status").textContent = "계산하고 있어요";
+    setTimeout(function () {
+      if (id !== runId) return;
+      var o = EP.jungsi.run(inp); LASTKEY = key; INP = inp; FIND = null;
+      $("status").removeAttribute("aria-busy"); $("status").classList.remove("busy");
+      if (o.avg == null) { OUT = null; renderEmpty([], o); return; }
+      /* 배치표 아래에 열어 둔 줄 상세는 닫지 않고 새 값으로 고친다(그림은 제자리에서 움직인다) */
+      var keep = OPEN != null && DHOST === $("dtl") ? OPEN : null;
+      if (!keep) { closeDetail(true); $("dtl").innerHTML = ""; }
+      OUT = o; window.__OUT = o; SHOWN = {}; OPEN = keep; DHOST = keep ? $("dtl") : null; SP.msg = null;
+      renderAll();
+      if (keep && !refreshDetail(keep)) { OPEN = null; DHOST = null; $("dtl").innerHTML = ""; }
+      if (prev) {
+        EPFX.diff($("status"), prev); EPFX.diff($("tcol"), prev);
+        setTimeout(function () { if (id !== runId) return; EPFX.diff($("sheet"), prev); EPFX.diff($("span"), prev); flashMoves(prevV); }, 120);
+      }
+      document.body.setAttribute("data-ready", "1");
+    }, 30);
+  }
+  function flashMoves(prevV) {
+    var total = 0, per = {}, g = $("grid2"); if (!g) return;
+    g.querySelectorAll("button.ln").forEach(function (b) {
+      var was = prevV[b.getAttribute("data-id")], now = b.getAttribute("data-v");
+      if (!was || was === now) return;
+      var c = b.closest("[data-cell]").getAttribute("data-cell"); per[c] = (per[c] || 0) + 1;
+      if (per[c] > 3 || total >= 12) return;
+      total++; EPFX.mark(b, { dir: EPC.rank(now) > EPC.rank(was) ? "up" : "down", good: "up" });
+    });
+  }
+  function go() {
+    var miss = missing();
+    if (miss.length) { run(false); var f = $(miss[0][1]); if (f) f.focus(); return; }
+    run(true, true);
+    setTimeout(toOut, 80);
+  }
+  function toOut() {
+    var o = $("step-out"), rm = EPC.mq("(prefers-reduced-motion: reduce)");
+    o.focus({ preventScroll: true });
+    if (o.getBoundingClientRect().top > window.innerHeight * 0.5 || o.getBoundingClientRect().top < 0) o.scrollIntoView({ behavior: rm ? "auto" : "smooth", block: "start" });
+  }
+  $("status").addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("button"); if (!b) return;
+    if (b.id === "toout") toOut(); else if (b.id === "ex") exampleOn();
+  });
+
+  /* ---------------- 빈 상태 ---------------- */
+  function renderEmpty(miss, o) {
+    $("status").classList.remove("has-res", "busy");
+    var h ='<h2 class="q">내 점수로 어디까지 쓸 수 있을까요?</h2><div class="res">평균 백분위<span class="avg nil">—</span></div><p class="fine">점수를 넣으면 평균 백분위와 안정·적정·소신 수가 나와요.</p>';
+    $("step-out").innerHTML = h;
+    var msg;
+    if (miss.length === 5 || (miss.length && ST.entered.jungsi === false)) msg = "점수를 넣으면 아래에 결과가 나와요.";
+    else if (miss.length) msg = "아직 안 넣은 칸 · " + miss.map(function (x) { return x[0]; }).join(", ");
+    else msg = esc(String((o && o.avgDesc) || "점수를 넣으면 아래에 결과가 나와요.").split("\n")[0]);
+    $("status").innerHTML = msg + ' <button type="button" class="lnk" id="ex">예시 점수로 보기</button>';
+    $("rec").innerHTML = '<table class="t tc skel"><caption>제일 추천하는 조합</caption><thead><tr><th scope="col">가군</th><th scope="col">나군</th><th scope="col">다군</th></tr></thead><tbody><tr>' +
+      ["가", "나", "다"].map(function (g) { return '<td class="dash"><span class="gun">' + g + "군</span>—</td>"; }).join("") + "</tr></tbody></table>";
+    $("trk").hidden = true; $("hardrow").hidden = true; $("dtl").innerHTML = "";
+    $("grid2").innerHTML = '<table class="t gb skel" id="gbt"><caption class="sr">군 × 판정 배치표</caption><thead><tr><th class="rh" scope="col">판정</th>' + ["가", "나", "다"].map(function (g) { return '<th scope="col" style="padding-left:12px">' + g + "군</th>"; }).join("") + "</tr></thead><tbody>" +
+      ["good", "ok", "try"].map(function (v) { return '<tr class="r-' + v + '"><th scope="row" class="rh"><span class="vn ' + EPC.V[v].c + '">' + EPC.V[v].l + '</span></th><td class="dash">—</td><td class="dash">—</td><td class="dash">—</td></tr>'; }).join("") + '</tbody></table><p class="skelnote">점수를 넣으면 가·나·다군 자리가 채워져요.</p>';
+    $("step-more").hidden = true; $("span").hidden = true; $("span").innerHTML = ""; SP.open = null; SP.msg = null;
+    document.body.setAttribute("data-ready", "1");
+  }
+
+  /* ---------------- 결과 ---------------- */
+  function subjChosen() { return !!(S.est.mathSubj || S.est.t1Subj || S.est.t2Subj); }
+  function firstEmptySubj() { var o = ["mathSubj", "t1Subj", "t2Subj", "korSubj"]; for (var i = 0; i < o.length; i++) if (!S.est[o[i]]) return "f-" + o[i]; return "f-mathSubj"; }
+  function renderAll() {
+    var o = OUT, c = o.counts, ex = ST.entered.jungsi === "example", h, lab = String(o.avgLabel || "평균 백분위").replace("내 ", "").replace("평균백분위", "평균 백분위");
+    function fxb(key, v, good) { return '<b data-fx="' + key + '" data-fxv="' + v + '"' + (good ? ' data-fxgood="up"' : "") + ">" + cnum(v) + "</b>"; }
+    $("status").classList.add("has-res");
+    $("status").innerHTML = (ex ? '<span class="sx">예시</span>' : "") + "<span>" + esc(lab) + ' <b data-fx="s:avg" data-fxv="' + o.avg + '" data-fxgood="up">' + esc(o.avgText) + '</b></span><span class="cc">안정 ' + fxb("s:good", c.good, 1) + '</span><span class="cc">적정 ' + fxb("s:ok", c.ok) + '</span><span class="cc">소신 ' + fxb("s:try", c["try"]) + '</span><button type="button" class="lnk" id="toout">↓ 결과로</button>';
+    h = '<h2 class="q">내 점수로 어디까지 쓸 수 있을까요?</h2>';
+    if (ex) h += '<p class="exnote">예시 점수로 본 결과예요.</p>';
+    h += '<div class="res" id="lead" aria-live="polite" aria-atomic="true">' + esc(lab) + '<span class="avg" data-fx="avg" data-fxv="' + o.avg + '" data-fxgood="up" data-fxd="1" data-fxnote="avgd">' + esc(o.avgText) + '</span><span class="fxnote" id="avgd" aria-hidden="true"></span>' +
+      '<p class="lead">작년 합격자 100명 중 70번째 점수(70%컷)와 견줬어요. 안정 ' + fxb("l:good", c.good, 1) + "곳, 적정 " + fxb("l:ok", c.ok) + "곳, 소신 " + fxb("l:try", c["try"]) + "곳이에요.";
+    if (o.estChips && o.estChips.length) h += " " + EPC.cau("추정") + " 가채점은 추정치예요. " + o.estChips.map(function (x) { return esc(x.label + " " + (x.pctLabel || x.message || "")); }).join(" · ") + ".";
+    h += "</p>";
+    if (c.disqualified > 0) h += '<p class="lead sel">선택과목 때문에 지원할 수 없는 <b data-fx="disq" data-fx0="1" data-fxv="' + c.disqualified + '">' + cnum(c.disqualified) + "곳</b>은 뺐어요.</p>";
+    if (c.hold > 0) h += '<p class="lead sel"><b data-fx="hold" data-fx0="1" data-fxv="' + c.hold + '">' + cnum(c.hold) + '곳</b>은 선택과목을 골라야 판정이 나와요. <button type="button" class="lnk" id="pick">선택과목 고르기</button></p>';
+    if (subjChosen() && !c.hold) h += '<p class="fine">선택과목을 반영한 판정이에요.</p>';
+    h += '</div><a class="go-rep" href="#span">내 점수 선에 걸친 학과 보기 ↓</a><p class="fine" id="notice">합격을 보장하지 않는 참고 자료예요. 지원 전에 모집요강을 꼭 확인해요.</p>';
+    $("step-out").innerHTML = h;
+    var gw = (o.warnings || []).filter(function (w) { return /성별/.test(w); })[0];
+    $("gnote").textContent = gw ? EPC.cleanWarn(gw).split(/(?<=[.요])\s/)[0] : "";
+    indexRows(); renderTop(); renderGsec(); renderSpan(); renderMore();
+    $("step-more").hidden = false;
+  }
+  $("step-out").addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("#pick"); if (!b) return;
+    var f = $(firstEmptySubj()); if (f) { f.scrollIntoView({ block: "center" }); f.focus(); }
+  });
+
+  function indexRows() {
+    RIDX = {}; TOPR = {};
+    (OUT.rows || []).forEach(function (r) { RIDX[r.id] = r; });
+    (OUT.topCombo || []).forEach(function (t) { RIDX[t.row.id] = RIDX[t.row.id] || t.row; TOPR[t.row.id] = t; });
+    ["가", "나", "다"].forEach(function (g) { ((OUT.comboDetail || {})[g] || []).forEach(function (p) { if (p.row) RIDX[p.row.id] = RIDX[p.row.id] || p.row; }); });
+  }
+  function chanceNote(r) {
+    var ch = EP.chance.jungsiRow(r, OUT);
+    return '<span class="m">컷 통과 추정 ' + (ch.ok ? "<b>" + esc(CH.text(ch)) + "</b>" : "없음 · " + esc(ch.reason)) + "</span>";
+  }
+
+  /* 추천 조합 */
+  /* 지망 세 곳: 추천 조합이 기본이고, 아래 막대 그래프에서 군마다 바꿀 수 있다(S.picks = {가: id, ...}, 저장됨) */
+  function recOf(g) {
+    var t = (OUT.topCombo || []).filter(function (x) { return x.gun === g; })[0];
+    return t ? { gun: g, row: t.row, verdict: t.verdict, verdictLabel: t.verdictLabel, effDiff: t.effDiff, rec: true } : null;
+  }
+  function pickOf(g) {
+    var p = S.picks && S.picks[g], r = p != null ? RIDX[p] : null, rec = recOf(g);
+    if (r && r.verdict && r.gun === g && !(rec && rec.row.id === r.id)) return { gun: g, row: r, verdict: r.verdict, verdictLabel: r.verdictLabel, effDiff: r.effDiff, mine: true };
+    return rec;
+  }
+  function combo() { return ["가", "나", "다"].map(pickOf).filter(Boolean); }
+  function renderTop() {
+    var tc = combo(), by = {}, chs = [], mine = tc.some(function (x) { return x.mine; }); tc.forEach(function (x) { by[x.gun] = x; });
+    var h = '<table class="t tc" id="t1"><caption>' + (mine ? '내 지망 <button type="button" class="lnk" id="t1reset">추천 조합으로 되돌리기</button>' : "제일 추천하는 조합") + '</caption><thead><tr><th scope="col">가군</th><th scope="col">나군</th><th scope="col">다군</th></tr></thead><tbody><tr id="t1row">';
+    if (!tc.length) h += '<td colspan="3" class="empty-note">이 조건에서는 추천할 조합이 없어요.</td>';
+    else h += ["가", "나", "다"].map(function (g) {
+      var x = by[g]; if (!x) return '<td class="empty-note">추천할 곳이 없어요.</td>';
+      var r = x.row, vc = EPC.V[x.verdict] ? EPC.V[x.verdict].c : "", k = "top:" + g, chn = EP.chance.jungsiRow(r, OUT); chs.push(chn);
+      return '<td class="pk" data-rid="' + r.id + '"><span class="gun">' + g + "군" + (x.mine ? '<em class="mine">직접 고름</em>' : "") + '</span><span data-fx="' + k + ':u" data-fxt="' + esc(r.u + "|" + r.d) + '"><span class="uni">' + esc(r.u) + '</span><span class="unit">' + esc(r.d) + '</span></span><span class="fig tn"><span class="vw ' + vc + '" data-fx="' + k + ':v" data-fxv="' + EPC.rank(x.verdict) + '" data-fxgood="up">' + esc(x.verdictLabel) + '</span><span class="df ' + vc + '" data-fx="' + k + ':d" data-fxv="' + x.effDiff + '" data-fxgood="up">' + sg(x.effDiff) + "</span></span>" + CH.line(chn, "ch:t1:" + g + ":" + r.id) + "</td>";
+    }).join("");
+    h += "</tr></tbody></table>";
+    var nn = CH.notes(chs); if (nn.length) h += '<p class="sheetnote">' + esc(nn.join(" ")) + "</p>";
+    $("rec").innerHTML = h;
+  }
+  $("rec").addEventListener("click", function (e) {
+    if (!(e.target.closest && e.target.closest("#t1reset")) || !OUT) return;
+    var prev = EPFX.snap($("rec")); S.picks = {}; EPC.save(ST); SP.msg = null;
+    renderTop(); EPFX.diff($("rec"), prev); renderGrid(); renderSpan(); rkRefresh();
+    var t = $("t1"); if (t) { t.setAttribute("tabindex", "-1"); t.focus(); }
+  });
+
+  /* 배치표 */
+  $("t-track").addEventListener("change", function (e) { T.track = e.target.value; renderGrid(); });
+  function renderGsec() { $("trk").hidden = false; $("t-track").value = T.track; renderGrid(); }
+  function group() {
+    var g = {}; VK.forEach(function (v) { g[v] = { 가: [], 나: [], 다: [] }; });
+    (OUT.rows || []).forEach(function (r) {
+      if (!r.verdict || !g[r.verdict] || !g[r.verdict][r.gun]) return;
+      if (T.track !== "전체" && r.track !== T.track && r.track !== "both") return;
+      g[r.verdict][r.gun].push(r);
+    });
+    return g;
+  }
+  var TOPID = {};
+  function lineBtn(r) {
+    var top = TOPID[r.id] ? " top" : "";
+    return '<li><button type="button" class="ln' + top + (OPEN === r.id ? " on" : "") + '" data-id="' + r.id + '" data-v="' + esc(r.verdict || "") + '"><span class="n"><b>' + esc(r.u) + "</b> " + esc(r.d) + '</span><span class="c">' + n1(r.cut70) + '</span><span class="d">' + sg(r.effDiff) + "</span></button></li>";
+  }
+  var LINES = 3;
+  function cellHtml(v, gun, arr) {
+    var key = v + gun, shown = SHOWN[key] || LINES, h = "";
+    if (!arr.length) return '<div class="empty">해당 없음</div>';
+    h += "<ul>" + arr.slice(0, shown).map(lineBtn).join("") + "</ul>";
+    if (arr.length > shown) h += '<button type="button" class="moreb" data-more="' + key + '" aria-label="' + gun + "군 " + EPC.V[v].l + ' 더 보기">외 ' + cnum(arr.length - shown) + "곳 더 보기</button>";
+    return h;
+  }
+  function cntHtml(v, n) { return '<span class="cn" data-fx="c:' + v + '" data-fxv="' + n + '"' + (v === "good" ? ' data-fxgood="up"' : "") + ">" + n.toLocaleString() + "</span>"; }
+  function edgeHtml(n) { return '<span class="cn" data-fx="edge" data-fxv="' + n + '" data-fxgood="up">' + n.toLocaleString() + "</span>"; }
+  function renderGrid() {
+    var G = group(), host = $("grid2"), m = mob(), cnt = {}, vs = T.hard ? VK : VK.slice(0, 3);
+    TOPID = {}; combo().forEach(function (x) { TOPID[x.row.id] = 1; });
+    VK.forEach(function (v) { cnt[v] = T.track === "전체" ? OUT.counts[v] : G[v]["가"].length + G[v]["나"].length + G[v]["다"].length; });
+    var html = "";
+    if (!m) {
+      html += '<table class="t gb" id="gbt"><caption class="sr">군 × 판정 배치표</caption><thead><tr><th class="rh" scope="col">판정</th>' +
+        ["가", "나", "다"].map(function (g) { return '<th scope="col" style="padding:0"><div class="head2" style="border:0;padding:8px 10px 6px"><span>' + g + '군</span><span>컷</span><span>내 점수 −<br>작년 컷</span></div></th>'; }).join("") + "</tr></thead><tbody>";
+      vs.forEach(function (v) {
+        var V = EPC.V[v];
+        html += '<tr class="r-' + v + (v === "ok" ? " edgeline" : "") + '"><th scope="row" class="rh"><span class="vn ' + V.c + '">' + V.l + '</span><span class="ct">' + cntHtml(v, cnt[v]) + '<small>곳</small></span><span class="cr">컷 ' + CRIT[v] + "</span>" + (v === "ok" ? '<span class="edge">여기까지 적정 · ' + edgeHtml(cnt.good + cnt.ok) + "곳</span>" : "") + "</th>";
+        ["가", "나", "다"].forEach(function (g) { html += '<td class="cell" data-cell="' + v + g + '">' + cellHtml(v, g, G[v][g]) + "</td>"; });
+        html += "</tr>";
+      });
+      html += "</tbody></table>";
+    } else {
+      var g = T.gun;
+      html += EPC.tabsHtml("군 고르기", [["가", "가군"], ["나", "나군"], ["다", "다군"]], g, "sm");
+      vs.forEach(function (v) {
+        var V = EPC.V[v], arr = G[v][g];
+        html += '<section class="gbm r-' + v + '"><h4><span class="' + V.c + '">' + V.l + '</span><span class="ct">' + cntHtml(v, arr.length) + '<small>곳</small></span><span class="cr">컷 ' + CRIT[v] + "</span>" + (v === "ok" ? '<span class="edge">여기까지 적정 · ' + edgeHtml(G.good[g].length + G.ok[g].length) + "곳</span>" : "") + "</h4>" +
+          '<div class="gb"><div data-cell="' + v + g + '">' + cellHtml(v, g, arr) + "</div></div></section>";
+      });
+    }
+    host.innerHTML = html;
+    var hr = $("hardrow"); hr.hidden = false;
+    hr.innerHTML = '<button type="button" class="lnk" id="hardb" aria-expanded="' + T.hard + '">' + (T.hard ? "도전 · 로또 줄 접기" : "도전 " + cnum(cnt.hard) + "곳 · 로또 " + cnum(cnt.lotto) + "곳 보기") + "</button>";
+    $("hardb").addEventListener("click", function () { T.hard = !T.hard; renderGrid(); $("hardb").focus(); });
+    if (m) EPC.tablist(host.querySelector('[role="tablist"]'), function (k) { T.gun = k; renderGrid(); });
+    wireGrid(host, G);
+  }
+  function wireGrid(host, G) {
+    host.querySelectorAll("button.ln").forEach(function (b) {
+      var r = RIDX[b.getAttribute("data-id")]; if (!r) return;
+      b.addEventListener("click", function () { openDetail(r, b, $("dtl")); });
+    });
+    host.querySelectorAll("button.moreb").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var key = b.getAttribute("data-more"), v = key.slice(0, key.length - 1), g = key.slice(-1); SHOWN[key] = (SHOWN[key] || LINES) + 40;
+        var cell = b.closest("[data-cell]"); cell.innerHTML = cellHtml(v, g, G[v][g]); wireGrid(cell, G);
+        var nb = cell.querySelector("button.moreb"); (nb || cell.querySelector("li:nth-child(" + (SHOWN[key] - 39) + ") button.ln") || cell.querySelector("button.ln:last-child")).focus();
+      });
+    });
+  }
+
+  /* ---------------- 줄 상세 ---------------- */
+  function openDetail(r, btn, host) {
+    closeDetail(true);
+    OPEN = r.id; lastBtn = btn; DHOST = host;
+    if (btn && btn.classList) btn.classList.add(btn.tagName === "TR" ? "open" : "on");
+    host.innerHTML = detailHtml(r);
+    drawDetailFig(r, false);
+    var box = $("dtlbox"), rm = EPC.mq("(prefers-reduced-motion: reduce)");
+    box.scrollIntoView({ behavior: rm ? "auto" : "smooth", block: "start" });
+    box.focus({ preventScroll: true });
+    $("dclose").addEventListener("click", function () { closeDetail(); });
+  }
+  function drawDetailFig(r, animate) {
+    CT.bellFig($("dfig"), { n: "", title: "올해 컷 추정 분포 · " + r.u + " " + r.d, row: r.u + " " + r.d, cv: EP.chance.jungsiCurve(r, OUT), size: mob() ? "mob" : "sheet", animate: animate, key: "ch:dtl:" + r.id });
+  }
+  /* 점수를 고친 뒤: 열린 상세를 새 값으로 다시 쓴다. 그림은 같은 자리에서 다른 값과 같은 프레임에 한 번에 바뀐다(계산 직후 화면이 잠깐 멈춰 움직임 효과는 끊겨 보였다). 스크롤·초점은 건드리지 않는다. */
+  function refreshDetail(id) {
+    var r = RIDX[id], host = $("dtl"); if (!r || !host) return false;
+    var old = $("dfig"); if (old && old.parentNode) old.parentNode.removeChild(old);
+    host.innerHTML = detailHtml(r);
+    var ph = $("dfig"); if (old && ph) ph.parentNode.replaceChild(old, ph);
+    OPEN = id; DHOST = host;
+    var sel = 'button.ln[data-id="' + (window.CSS && CSS.escape ? CSS.escape(String(id)) : id) + '"]', b = $("grid2").querySelector(sel);
+    if (b) { b.classList.add("on"); lastBtn = b; }
+    drawDetailFig(r, false);
+    $("dclose").addEventListener("click", function () { closeDetail(); });
+    return true;
+  }
+  function detailHtml(r) {
+    var d = EP.jungsi.detail(r.id, INP), h = "", top = TOPR[r.id];
+    h += '<div class="dtl" id="dtlbox" tabindex="-1"><button type="button" class="lnk close" id="dclose">닫기 (Esc)</button>';
+    h += "<h3>" + esc(d.u) + " " + esc(d.d) + ' <span class="sub">' + esc(d.gun) + "군 · 입학처 원문</span></h3>";
+    h += '<p class="dsum">' + esc(top && top.reason ? String(top.reason).replace(/^추천 이유\s*—\s*/, "") : (r.say || "")) + "</p>";
+    h += '<p class="dsum tn">' + chanceNote(r).replace('<span class="m">', "<span>") + "</p>";
+    h += '<div class="dfig" id="dfig"></div>';
+    h += '<table class="t"><caption>입학처 원문 연도별 표</caption><thead><tr><th scope="col">학년도</th><th scope="col" class="r">모집</th><th scope="col" class="r">경쟁률</th><th scope="col" class="r dm">충원</th><th scope="col" class="r">컷</th><th scope="col" class="r">백분위</th><th scope="col" class="dm">출처</th></tr></thead><tbody>';
+    if (d.official && d.official.length) {
+      d.official.forEach(function (x) {
+        h += '<tr><th scope="row" style="font-size:14px;letter-spacing:0;color:var(--text);font-weight:600;border-bottom:0">' + esc(x.y) + '</th><td class="r">' + esc(x.n == null ? "—" : x.n) + '</td><td class="r">' + esc(x.comp == null ? "—" : x.comp) + '</td><td class="r dm">' + esc(x.chu == null ? "—" : x.chu) + '</td><td class="r">' + esc(x.cut == null ? "—" : x.cut) + (x.cutLabel ? '<div class="sub" style="font-size:11px">' + esc(x.cutLabel) + "</div>" : "") + '</td><td class="r">' + esc(x.pct == null ? "—" : x.pct) + '</td><td class="dm">' + (x.src ? '<a href="' + esc(x.src) + '" target="_blank" rel="noopener">원문 ↗</a>' : "—") + "</td></tr>";
+      });
+    } else h += '<tr><td colspan="7" class="sub">입학처 원문 표가 없는 모집단위예요.</td></tr>';
+    h += "</tbody></table>";
+    if (d.officialTrend) h += '<p class="nt sub" style="margin-top:8px">' + esc(d.officialTrend) + "</p>";
+    if (d.yearly && d.yearly.length) h += '<p class="nt tn" style="margin-top:10px"><b>연도별 판정</b> &nbsp;' + d.yearly.map(function (y) { var k = y.verdict; return esc(y.y) + ' <span class="vw ' + (EPC.V[k] ? EPC.V[k].c : "") + '">' + esc(y.label) + "</span> " + esc(y.diffLabel); }).join(" · ") + "</p>";
+    h += '<div class="twocol"><div>';
+    if (d.ratio) {
+      var rt = d.ratio;
+      h += '<table class="t"><caption>2027 반영비율' + (rt.plan ? '<span class="sub">' + esc(rt.plan) + "</span>" : "") + '</caption><thead><tr><th scope="col">영역</th><th scope="col" class="r">국어</th><th scope="col" class="r">수학</th><th scope="col" class="r">영어</th><th scope="col" class="r">탐구</th></tr></thead><tbody>';
+      (rt.groups || []).forEach(function (g) {
+        var pc = g.pct || {};
+        h += '<tr><th scope="row" style="font-size:14px;letter-spacing:0;color:var(--text);font-weight:600;border-bottom:0">' + esc(g.name) + (g.txt ? '<div class="sub" style="font-weight:400;font-size:12px">' + esc(g.txt) + "</div>" : "") + (g.bonus ? '<div class="sub" style="font-weight:400;font-size:12px">' + esc(g.bonus) + "</div>" : "") + '</th><td class="r">' + esc(pc.k || "—") + '</td><td class="r">' + esc(pc.m || "—") + '</td><td class="r">' + esc(pc.e || "—") + '</td><td class="r">' + esc(pc.t || "—") + "</td></tr>";
+      });
+      h += "</tbody></table>";
+      if (rt.eng) h += '<p class="nt sub" style="margin-top:8px">영어 · ' + esc(typeof rt.eng === "string" ? rt.eng : JSON.stringify(rt.eng)) + "</p>";
+      if (rt.src) h += '<p class="nt sub">출처 · ' + (/^https?:/.test(rt.src) ? '<a href="' + esc(rt.src) + '" target="_blank" rel="noopener">입학처 원문 ↗</a>' : esc(rt.src)) + "</p>";
+    } else h += '<p class="nt sub">2027 반영비율 자료가 없는 모집단위예요.</p>';
+    h += "</div><div>";
+    if (d.susiLinks && d.susiLinks.length) h += '<div class="links"><p class="lbl" style="margin-bottom:4px">수시 원문 링크</p>' + d.susiLinks.map(function (l) { return '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.y) + " ↗</a>"; }).join("") + "</div>";
+    if (d.notes && d.notes.length) h += '<div class="sec"><p class="lbl">참고</p><ul class="ns">' + d.notes.map(function (n) { return "<li>" + esc(EPC.cleanWarn(n)) + "</li>"; }).join("") + "</ul></div>";
+    h += "</div></div></div>";
+    return h;
+  }
+  function closeDetail(quiet) {
+    document.querySelectorAll("button.ln.on, tr.open, button.pkb.on").forEach(function (x) { x.classList.remove("on"); x.classList.remove("open"); });
+    if (DHOST) DHOST.innerHTML = "";
+    var had = OPEN != null; OPEN = null; DHOST = null;
+    if (!quiet && had && lastBtn && lastBtn.isConnected) lastBtn.focus();
+  }
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && OPEN != null) closeDetail(); });
+
+  /* ---------------- 자세히 ---------------- */
+  var FOLDS = [
+    { id: "rk", t: function () { return "가·나·다 후보의 컷 통과 추정"; }, r: renderRk },
+    { id: "punk", t: function () { return "펑크 신호 " + cnum((OUT.punk || []).length) + "곳"; }, r: function (b) { renderList(b, OUT.punk || [], "punk"); } },
+    { id: "alt", t: function () { return "대안 조합"; }, r: renderAlt },
+    { id: "lotto", t: function () { return "로또 도전 " + cnum((OUT.lotto || []).length) + "곳"; }, r: function (b) { renderList(b, OUT.lotto || [], "lotto"); } },
+    { id: "find", t: function () { return "전체에서 찾기 " + cnum(OUT.counts.total) + "곳"; }, r: renderFind },
+    { id: "basis", t: function () { return "기준과 자료"; }, r: renderBasis }
+  ];
+  var FBUILT = false;
+  function buildFolds() {
+    if (FBUILT) return; FBUILT = true;
+    $("step-more").innerHTML = FOLDS.map(function (f) { return '<details class="fold" id="fd-' + f.id + '"><summary id="fs-' + f.id + '"></summary><div class="fb" id="fb-' + f.id + '"></div></details>'; }).join("");
+    FOLDS.forEach(function (f) {
+      $("fd-" + f.id).addEventListener("toggle", function () { if ($("fd-" + f.id).open) f.r($("fb-" + f.id)); });
+    });
+  }
+  function renderMore() {
+    buildFolds(); FIND = null;
+    FOLDS.forEach(function (f) { $("fs-" + f.id).textContent = f.t(); if ($("fd-" + f.id).open) f.r($("fb-" + f.id)); });
+  }
+  function renderRk(b) {
+    if (!$("rk") || !b.contains($("rk"))) b.innerHTML = '<div id="rk"></div><p class="rknote" id="rkn"></p><div class="dtlhost" id="rkd"></div>';
+    var port = EP.chance.jungsiPortfolio(Object.assign({}, OUT, { topCombo: combo() }), { perGun: 8 }), model = CT.modelJ(port), hidden = 0;
+    model.rows.forEach(function (r) { r.items.forEach(function (x) { if (CH.wide(x.ch) && !x.top) hidden++; }); });
+    CT.ruler($("rk"), model, { animate: false, fxp: "rk", onDot: function (bt) { bt.addEventListener("click", function () { var r = RIDX[bt.__item.id]; if (r) openDetail(r, bt, $("rkd")); }); } });
+    $("rkn").innerHTML = (hidden ? "범위 넓음인 후보는 점을 그리지 않았어요. " : "") + esc(port.note) + "<br>" + esc(CHM.method);
+  }
+  function listTable(items, kind, host) {
+    var LIM = SHOWN["L" + kind] || 10, h = "";
+    var head = kind === "punk"
+      ? '<th scope="col">군</th><th scope="col">대학 · 모집단위</th><th scope="col" class="r">신호 점수</th><th scope="col" class="r dm">작년 컷</th><th scope="col" class="r">내 점수 − 작년 컷</th><th scope="col" class="dm">판정</th><th scope="col" class="dm">컷 통과 추정</th><th scope="col" class="dm">신호 이유</th>'
+      : '<th scope="col">군</th><th scope="col">대학 · 모집단위</th><th scope="col" class="r dm">작년 컷</th><th scope="col" class="r">내 점수 − 작년 컷</th><th scope="col">판정</th><th scope="col" class="dm">컷 통과 추정</th><th scope="col" class="dm">근거</th>';
+    h += '<table class="t"><caption class="sr">' + (kind === "punk" ? "펑크 신호" : "로또 도전") + "</caption><thead><tr>" + head + "</tr></thead><tbody>";
+    items.slice(0, LIM).forEach(function (it) {
+      var r = it.row, V = EPC.V[r.verdict] || { l: r.verdictLabel || "—", c: "" };
+      var rebound = it.rebound ? " " + EPC.cau("반등 주의") : "";
+      var dv = it.effDiff != null ? it.effDiff : r.effDiff, chn = EP.chance.jungsiRow(r, OUT);
+      h += '<tr class="click" tabindex="0" data-id="' + r.id + '"><td>' + esc(r.gun) + "</td><td><b>" + esc(r.u) + "</b> " + esc(r.d) + '<span class="mmo t3">' + esc((it.chips || []).slice(0, 2).join(" · ")) + (chn.ok ? " · 컷 통과 추정 " + esc(CH.text(chn)) : "") + "</span></td>" +
+        (kind === "punk" ? '<td class="r">' + n1(it.score) + "</td>" : "") +
+        '<td class="r dm">' + n1(r.cut70) + '</td><td class="r">' + EPC.df(dv, 1, V.c) + "</td>" +
+        '<td class="' + (kind === "punk" ? "dm" : "") + '"><span class="vw ' + V.c + '">' + esc(V.l) + "</span></td>" +
+        '<td class="dm chc">' + CH.cell(chn, null) + '</td><td class="dm t3">' + esc((it.chips || []).join(" · ")) + rebound + "</td></tr>";
+    });
+    h += "</tbody></table>";
+    if (items.length > LIM) h += '<div class="more"><button type="button" class="lnk" data-lmore="' + kind + '">10줄 더 보기 · 남은 ' + cnum(items.length - LIM) + "곳</button></div>";
+    return h + '<div class="dtlhost" data-dh></div>';
+  }
+  function wireRows(b, getRow, rerender) {
+    var dh = b.querySelector("[data-dh]");
+    b.querySelectorAll("tr.click").forEach(function (tr) {
+      var r = getRow(tr); if (!r) return;
+      tr.addEventListener("click", function () { openDetail(r, tr, dh); });
+      tr.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDetail(r, tr, dh); } });
+    });
+    b.querySelectorAll("[data-lmore]").forEach(function (bt) { bt.addEventListener("click", function () { var k = "L" + bt.getAttribute("data-lmore"); SHOWN[k] = (SHOWN[k] || 10) + 10; rerender(); }); });
+  }
+  function renderList(b, items, kind) {
+    if (!items.length) { b.innerHTML = '<p class="empty-note">해당하는 곳이 없어요.</p>'; return; }
+    b.innerHTML = '<p class="nt" style="font-size:14px;margin:0 0 10px;color:var(--sub)">' + esc(String(kind === "punk" ? OUT.punkMeta || "" : OUT.lottoMeta || "").replace(/\s*—\s*버튼.*$/, "")) + "</p>" + listTable(items, kind);
+    wireRows(b, function (tr) { return RIDX[tr.getAttribute("data-id")]; }, function () { renderList(b, items, kind); });
+  }
+  function renderAlt(b) {
+    var alt = OUT.alt || [];
+    if (!alt.length) { b.innerHTML = '<p class="empty-note">점수를 넣으면 대안 조합이 나와요.</p>'; return; }
+    var h = "";
+    alt.forEach(function (a, i) {
+      var extra = a.kind === "extra";
+      h += '<table class="t" style="margin-top:' + (i ? 22 : 0) + 'px"><caption>' + esc(a.title) + '<span class="sub">' + esc(a.desc || "") + '</span></caption><thead><tr><th scope="col">군</th><th scope="col">대학 · 모집단위</th>' + (extra ? "" : '<th scope="col" class="r">작년 컷</th>') + '<th scope="col" class="r">내 점수 − 작년 컷</th><th scope="col">컷 통과 추정</th></tr></thead><tbody>';
+      if (extra) ["가", "나", "다"].forEach(function (g) {
+        ((a.byGun || {})[g] || []).forEach(function (pk) {
+          if (!pk.row) return; var cx = EP.chance.jungsiRow(pk.row, OUT);
+          h += '<tr class="click" tabindex="0" data-id="' + pk.row.id + '"><td>' + g + "</td><td>" + esc(pk.row.u) + " " + esc(pk.row.d) + '</td><td class="r">' + esc(String(pk.diffText || sg(pk.row.effDiff)).split(" (")[0]) + '</td><td class="chc">' + CH.cell(cx, null) + "</td></tr>";
+        });
+      });
+      else (a.picks || []).forEach(function (pk) {
+        if (!pk.row) { h += "<tr><td>" + esc(pk.gun) + '</td><td class="sub" colspan="4">후보가 없어요.</td></tr>'; return; }
+        var cx = EP.chance.jungsiRow(pk.row, OUT);
+        h += '<tr class="click" tabindex="0" data-id="' + pk.row.id + '"><td>' + esc(pk.gun) + "</td><td>" + esc(pk.row.u) + " " + esc(pk.row.d) + '</td><td class="r">' + n1(pk.row.cut70) + '</td><td class="r">' + esc(String(pk.diffText || sg(pk.row.effDiff)).split(" (")[0]) + '</td><td class="chc">' + CH.cell(cx, null) + "</td></tr>";
+      });
+      h += "</tbody></table>";
+    });
+    b.innerHTML = h + '<div class="dtlhost" data-dh></div>';
+    wireRows(b, function (tr) { return RIDX[tr.getAttribute("data-id")]; }, function () {});
+  }
+  function renderFind(b) {
+    b.innerHTML = '<div class="find"><label>검색<input class="fld txt" id="t-q" type="search" placeholder="대학·학과" value="' + esc(T.fq) + '"></label>' +
+      '<label>대학<select class="fld" id="t-uni"><option value="">전체</option>' + EP.jungsi.universities(S.track === "rural" ? "rural" : "gen").map(function (u) { return optSel(u, T.funi); }).join("") + "</select></label>" +
+      '<label>정렬<select class="fld" id="t-sort">' + subj.sorts.map(function (x) { return optSel(x.value, T.fsort, x.label); }).join("") + '</select></label></div><div id="find-t"></div>';
+    var go = EPC.debounce(function () { FIND = null; T.flim = 10; drawFind(); }, 500);
+    $("t-q").addEventListener("input", function (e) { T.fq = e.target.value.trim(); go(); });
+    $("t-uni").addEventListener("change", function (e) { T.funi = e.target.value; FIND = null; T.flim = 10; drawFind(); });
+    $("t-sort").addEventListener("change", function (e) { T.fsort = e.target.value; FIND = null; T.flim = 10; drawFind(); });
+    drawFind();
+  }
+  function drawFind() {
+    var host = $("find-t"); if (!host) return;
+    if (!FIND) FIND = (!T.fq && !T.funi && T.fsort === "diff") ? OUT.rows : EP.jungsi.run(inputObj(T.fq, T.funi, T.fsort)).rows;
+    var rows = FIND || [], h = '<table class="t"><caption class="sr">전체에서 찾기</caption><thead><tr><th scope="col">군</th><th scope="col">대학 · 모집단위</th><th scope="col">판정</th><th scope="col" class="r dm">작년 컷</th><th scope="col" class="r">내 점수 − 작년 컷</th></tr></thead><tbody>';
+    rows.slice(0, T.flim).forEach(function (r) {
+      var V = EPC.V[r.verdict] || { l: r.statusLabel || r.verdictLabel || "—", c: "" };
+      h += '<tr class="click" tabindex="0" data-id="' + r.id + '"><td>' + esc(r.gun) + "</td><td><b>" + esc(r.u) + "</b> " + esc(r.d) + '</td><td><span class="' + (r.verdict ? "vw " : "vx ") + V.c + '">' + esc(V.l) + '</span></td><td class="r dm">' + n1(r.cut70) + '</td><td class="r">' + (r.verdict ? EPC.df(r.effDiff, 1, V.c) : "—") + "</td></tr>";
+    });
+    h += "</tbody></table>";
+    if (!rows.length) h = '<p class="empty-note">맞는 곳이 없어요.</p>';
+    if (rows.length > T.flim) h += '<div class="more"><button type="button" class="lnk" id="fmore">10줄 더 보기 · 남은 ' + cnum(rows.length - T.flim) + "곳</button></div>";
+    host.innerHTML = h + '<div class="dtlhost" data-dh></div>';
+    var dh = host.querySelector("[data-dh]");
+    host.querySelectorAll("tr.click").forEach(function (tr) {
+      var r = RIDX[tr.getAttribute("data-id")] || rows.filter(function (x) { return String(x.id) === tr.getAttribute("data-id"); })[0]; if (!r) return;
+      tr.addEventListener("click", function () { openDetail(r, tr, dh); });
+      tr.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDetail(r, tr, dh); } });
+    });
+    var fm = $("fmore"); if (fm) fm.addEventListener("click", function () { T.flim += 10; drawFind(); var rr = host.querySelectorAll("tr.click"); if (rr[T.flim - 10]) rr[T.flim - 10].focus(); });
+  }
+  function renderBasis(b) {
+    var bd = EP.chance.params.jungsi.bands, mp = CHM.mapping;
+    b.innerHTML = '<p class="crit" style="border-top:0;padding-top:0">내 점수 − 작년 컷이 +0.5 이상 안정 · −1 이상 적정 · −3 이상 소신 · −4 이상 도전 · −7 이상 로또예요. 그 아래는 판정하지 않아요.</p>' +
+      ((OUT.warnings || []).length ? '<ul class="warnl">' + OUT.warnings.map(function (w) { return '<li class="note">' + esc(EPC.cleanWarn(w)) + "</li>"; }).join("") + "</ul>" : "") +
+      '<p class="fine" style="margin:0 0 4px">컷 통과 추정은 작년 컷 ' + bd[1].min + "~" + bd[0].min + '일 때 기준이에요. 작년 컷 ' + bd[1].min + ' 미만은 컷이 해마다 크게 움직여 "범위 넓음"으로만 보여 줘요.</p><ul class="crit2">' +
+      mp.map(function (m) { return '<li><span class="vw ' + EPC.V[m.verdict].c + '">' + esc(m.label) + "</span><span>" + esc(m.text) + "</span></li>"; }).join("") + '</ul><p class="fine">' + esc(CHM.notes.cut70) + '</p><p class="lbl" style="margin-top:12px">이 도구에 들어간 자료</p><ul class="fine" style="margin:4px 0 0;padding-left:1.1em">' + (meta.sources || []).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>";
+  }
+
+  function rkRefresh() { var d = $("fd-rk"); if (d && d.open) renderRk($("fb-rk")); }
+
+  /* ---------------- 내 점수 선에 걸친 학과: 학교별 범위 막대 (12-08) ----------------
+     막대 = 올해 70%컷이 들어올 범위(10번 중 8번). 컷 통과 추정과 같은 모형(ep-chance, 작년 컷이 해마다 움직인 폭)이다.
+     내 점수가 막대 안에 들어 있는 학과만 싣는다. 막대에서 내 점수 왼쪽(초록)은 컷이 내 점수보다 낮게 나오는 쪽, 오른쪽(빨강)은 높게 나오는 쪽.
+     학교 순서 = 그 학교 모든 모집단위 작년 70%컷의 가운데값이 높은 순. 영어·가산으로 내 점수가 학과마다 다르면 그만큼 옮겨 그린다. */
+  var SP = { gun: "전체", lim: 10, open: null, msg: null, ex: {} }, QC = {}, SLV = null, SLK = null, STEP = 10, CAP = 8;
+  function erf(x) { var s = x < 0 ? -1 : 1, t; x = Math.abs(x); t = 1 / (1 + 0.3275911 * x); return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x)); }
+  function Phi(z) { return 0.5 * (1 + erf(z / Math.SQRT2)); }
+  function cutQ(sgm, p) {
+    var k = sgm + ":" + p; if (QC[k] != null) return QC[k];
+    var w = EP.chance.params.jungsi.w, lo = -12 * sgm, hi = 12 * sgm, i, m;
+    for (i = 0; i < 60; i++) { m = (lo + hi) / 2; if ((1 - w) * Phi(m / sgm) + w * Phi(m / (3 * sgm)) < p) lo = m; else hi = m; }
+    return (QC[k] = (lo + hi) / 2);
+  }
+  function schoolLevel() {
+    if (SLK === OUT) return SLV; var by = {};
+    (OUT.rows || []).forEach(function (r) { if (r.cut70 != null) (by[r.u] = by[r.u] || []).push(r.cut70); });
+    SLV = {}; Object.keys(by).forEach(function (u) { var a = by[u].sort(function (x, y) { return x - y; }), n = a.length; SLV[u] = n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2; });
+    SLK = OUT; return SLV;
+  }
+  function spanItems() {
+    var my0 = Number(OUT.avg), items = [], skip = 0;
+    (OUT.rows || []).forEach(function (r) {
+      if (!r.verdict || r.cut70 == null || r.effDiff == null) return;
+      if (T.track !== "전체" && r.track !== T.track && r.track !== "both") return;
+      var ch = EP.chance.jungsiRow(r, OUT); if (!ch.ok) { skip++; return; }
+      var a = cutQ(ch.sigma, 0.1), b = cutQ(ch.sigma, 0.9), e = r.effDiff;
+      if (e < a || e > b) return;
+      items.push({ r: r, ch: ch, lo: Math.max(0, r.cut70 + a), hi: Math.min(100, r.cut70 + b), q1: r.cut70 + cutQ(ch.sigma, 0.25), q3: r.cut70 + cutQ(ch.sigma, 0.75), off: ch.my - my0 });
+    });
+    items.skip = skip;
+    return items;
+  }
+  function spanGroups(items) {
+    var L = schoolLevel(), by = {}, order = [];
+    items.forEach(function (x) { if (!by[x.r.u]) { by[x.r.u] = []; order.push(x.r.u); } by[x.r.u].push(x); });
+    order.sort(function (a, b) { return (L[b] || 0) - (L[a] || 0) || a.localeCompare(b, "ko"); });
+    return order.map(function (u) {
+      return { u: u, lv: L[u], items: by[u].sort(function (x, y) { return y.r.cut70 - x.r.cut70 || x.r.gun.localeCompare(y.r.gun, "ko") || x.r.d.localeCompare(y.r.d, "ko"); }) };
+    });
+  }
+  function pc(v) { return Math.max(0, Math.min(100, v)).toFixed(2) + "%"; }
+  function spanActHtml(x) {
+    var r = x.r, g = r.gun, cur = pickOf(g), V = EPC.V[r.verdict], h = '<div class="sp-act" id="sp-act">';
+    if (SP.msg && SP.msg.id === r.id) h += '<p class="done" role="status">' + g + "군 지망을 바꿨어요. 위 ‘내 지망’에 들어갔어요. <button type=\"button\" class=\"lnk\" data-undo=\"1\">되돌리기</button></p>";
+    if (cur && cur.row.id === r.id) h += '<p class="now"><b>' + g + "군 지망이에요.</b> " + (cur.mine ? "직접 고른 곳이에요." : "추천 조합의 " + g + "군이에요.") + "</p>";
+    else {
+      var cc = cur ? EP.chance.jungsiRow(cur.row, OUT) : null, CV = cur ? EPC.V[cur.verdict] || { l: "", c: "" } : null;
+      h += '<p class="sw"><span class="lbl">' + g + "군 지망 바꾸기</span>" +
+        '<span>지금 ' + (cur ? "<b>" + esc(cur.row.u) + " " + esc(cur.row.d) + '</b> <span class="vw ' + CV.c + '">' + CV.l + "</span> " + esc(CH.text(cc)) : "비어 있어요") + "</span>" +
+        '<span class="arr" aria-hidden="true">→</span><span>이 학과 <b>' + esc(r.u) + " " + esc(r.d) + '</b> <span class="vw ' + V.c + '">' + V.l + "</span> " + esc(CH.text(x.ch)) + "</span></p>" +
+        '<button type="button" class="btn" data-swap="' + esc(r.id) + '">' + g + "군 지망으로 넣기</button>";
+    }
+    h += '<button type="button" class="lnk" data-dt="' + esc(r.id) + '">자세히 보기</button><div class="dtlhost" id="sp-dh"></div></div>';
+    return h;
+  }
+  function renderSpan(focusId) {
+    var sec = $("span"); if (!OUT) { sec.hidden = true; return; }
+    var all = spanItems(), my0 = Number(OUT.avg), cnt = { "전체": all.length, "가": 0, "나": 0, "다": 0 };
+    all.forEach(function (x) { cnt[x.r.gun] = (cnt[x.r.gun] || 0) + 1; });
+    var items = SP.gun === "전체" ? all : all.filter(function (x) { return x.r.gun === SP.gun; });
+    var groups = spanGroups(items), nU = spanGroups(all).length;
+    /* 축: 막대 끝의 80%가 들어오게(3~6점). 넘치는 막대(모집 인원이 적은 곳 등)는 끝을 흐리게 자른다 */
+    var ext = items.map(function (x) { return Math.max(my0 - (x.lo - x.off), (x.hi - x.off) - my0); }).sort(function (a, b) { return a - b; });
+    var R = ext.length ? Math.min(6, Math.max(3, Math.ceil(ext[Math.floor((ext.length - 1) * 0.8)]))) : 4;
+    var D0 = my0 - R, span = 2 * R, step = R <= 4 ? 1 : 2, ticks = [], t;
+    function X(v) { return (v - D0) / span * 100; }
+    for (t = Math.ceil(D0 / step) * step; t <= D0 + span + 1e-9; t += step) ticks.push(t);
+    var mx = X(my0), hh = all.length && all[0].ch.h ? all[0].ch.h : 0;
+    var picks = {}; combo().forEach(function (p) { picks[p.row.id] = p; });
+    var h = '<div class="sp-head"><h2 id="span-h">내 점수 선에 걸친 학과</h2>';
+    if (!all.length) {
+      h += '<p class="sp-sum">내 점수 선에 걸친 학과가 없어요' + (T.track !== "전체" ? " (계열 " + esc(T.track) + ")" : "") + ".</p></div>";
+      sec.innerHTML = h; sec.hidden = false; return;
+    }
+    h += '<p class="sp-sum"><b data-fx="sp:n" data-fxv="' + all.length + '">' + cnum(all.length) + "곳</b>(학교 " + cnum(nU) + "곳)이에요" + (T.track !== "전체" ? " · 계열 " + esc(T.track) : "") + ". 올해 70%컷이 들어올 범위가 내 점수에 걸쳐 있어서, 붙을 수도 떨어질 수도 있는 곳이에요. 막대를 누르면 지망과 바꿀 수 있어요.</p></div>";
+    h += '<div class="sp-ctl">' + EPC.tabsHtml("군 고르기", [["전체", "전체", cnt["전체"]], ["가", "가군", cnt["가"]], ["나", "나군", cnt["나"]], ["다", "다군", cnt["다"]]], SP.gun, "sm") +
+      '<label class="sp-jump">학교로 가기<select class="fld" id="sp-jump"><option value="">' + cnum(groups.length) + "개 학교</option>" + groups.map(function (gr, i) { return '<option value="' + i + '">' + esc(gr.u) + " · " + gr.items.length + "</option>"; }).join("") + "</select></label></div>";
+    h += '<p class="sp-leg"><span class="lg"><i class="lb"></i>올해 70%컷이 들어올 범위(10번 중 8번)</span><span class="lg"><i class="ld"></i>작년 70%컷</span><span class="lg"><i class="lo"></i>작년 50%컷</span><span class="lg"><i class="lm"></i>내 점수</span><span>초록은 컷이 내 점수 아래로 오는 쪽, 빨강은 위로 가는 쪽이에요.</span></p>';
+    h += '<div class="sp-axis" aria-hidden="true"><span class="c-g">군</span><span class="c-d">학과</span><span class="c-b">' +
+      ticks.map(function (v) { return Math.abs(v - my0) < step * 0.55 ? "" : '<span class="tk" style="left:' + pc(X(v)) + '">' + v + "</span>"; }).join("") +
+      '<span class="me" style="left:' + pc(mx) + '">내 점수 ' + esc(OUT.avgText) + '</span></span><span class="c-r">컷 범위</span><span class="c-p">판정 · 컷 통과 추정</span></div>';
+    h += '<div class="sp-body"><div class="sp-ov" aria-hidden="true"><span class="c-b">' + ticks.map(function (v) { return '<i class="gl" style="left:' + pc(X(v)) + '"></i>'; }).join("") +
+      (hh ? '<i class="mb" style="left:' + pc(X(my0 - hh)) + ";width:" + (X(my0 + hh) - X(my0 - hh)).toFixed(2) + '%"></i>' : "") + '<i class="ml" style="left:' + pc(mx) + '"></i></span></div><ol class="sp-list">';
+    groups.slice(0, SP.lim).forEach(function (gr, gi) {
+      h += '<li class="sp-sch" id="sp-u' + gi + '"><h3 class="sp-u"><span class="nm">' + esc(gr.u) + "</span><small>" + gr.items.length + "곳</small></h3><ul>";
+      var cap = SP.ex[gr.u] ? gr.items.length : CAP;
+      gr.items.slice(0, cap).forEach(function (x) {
+        var r = x.r, V = EPC.V[r.verdict], pk = picks[r.id], o = x.off, open = SP.open === r.id;
+        var L = X(x.lo - o), Rr = X(x.hi - o), Q1 = X(x.q1 - o), Q3 = X(x.q3 - o);
+        var sp1 = Math.max(0, Math.min(100, (mx - L) / (Rr - L) * 100)), sp2 = Math.max(0, Math.min(100, (mx - Q1) / (Q3 - Q1) * 100));
+        var Lc = Math.max(0, L), Rc = Math.min(100, Rr);
+        sp1 = Math.max(0, Math.min(100, (mx - Lc) / (Rc - Lc) * 100));
+        var p50 = r.cut50 != null && r.cut50 >= r.cut70 && X(r.cut50 - o) <= 100 ? '<i class="p50" style="left:' + pc(X(r.cut50 - o)) + '"></i>' : "";
+        var lab = r.gun + "군 " + r.u + " " + r.d + ". 올해 컷 범위 " + n1(x.lo) + "~" + n1(x.hi) + ", 작년 70%컷 " + n1(r.cut70) + ". " + V.l + ", 컷 통과 추정 " + CH.text(x.ch) + "." + (pk ? " 지금 " + r.gun + "군 지망." : "");
+        h += '<li class="sp-li' + (pk ? " pk" : "") + (open ? " open" : "") + '"><button type="button" class="sp-row" data-id="' + esc(r.id) + '" aria-expanded="' + open + '" aria-label="' + esc(lab) + '">' +
+          '<span class="c-g">' + r.gun + '</span><span class="c-d">' + esc(r.d) + (pk ? '<em class="pkt">' + r.gun + "군 지망</em>" : "") + "</span>" +
+          '<span class="c-b"><span class="bar' + (L < 0 ? " cl" : "") + (Rr > 100 ? " cr" : "") + '" style="left:' + pc(Lc) + ";width:" + (Rc - Lc).toFixed(2) + "%;--sp:" + sp1.toFixed(1) + '%"></span>' +
+          '<span class="core" style="left:' + pc(Q1) + ";width:" + (Math.min(100, Q3) - Math.max(0, Q1)).toFixed(2) + "%;--sp:" + sp2.toFixed(1) + '%"></span>' + p50 +
+          (X(r.cut70 - o) >= 0 && X(r.cut70 - o) <= 100 ? '<i class="p70" style="left:' + pc(X(r.cut70 - o)) + '"></i>' : "") + "</span>" +
+          '<span class="c-r tn">' + n1(x.lo) + "~" + n1(x.hi) + '</span><span class="c-p"><span class="vw ' + V.c + '">' + V.l + '</span> <b class="tn ' + V.c + '" data-fx="sp:' + esc(r.id) + '" data-fxt="' + esc(CH.text(x.ch)) + '">' + esc(CH.text(x.ch)) + "</b></span></button>" +
+          (open ? spanActHtml(x) : "") + "</li>";
+      });
+      if (gr.items.length > cap) h += '<li class="sp-mr"><button type="button" class="lnk" data-ex="' + esc(gr.u) + '">' + esc(gr.u) + " " + cnum(gr.items.length - cap) + "곳 더 보기</button></li>";
+      h += "</ul></li>";
+    });
+    h += "</ol></div>";
+    if (groups.length > SP.lim) h += '<div class="sp-more"><button type="button" class="lnk" id="sp-more">다음 학교 ' + Math.min(STEP, groups.length - SP.lim) + "곳 보기 · 남은 학교 " + cnum(groups.length - SP.lim) + "곳</button></div>";
+    h += '<p class="sp-foot">막대는 작년 70%컷이 해마다 움직인 폭으로 잡은 범위예요(컷 통과 추정과 같은 방법). 학교 순서는 그 학교 모든 학과의 작년 70%컷 가운데값이 높은 순이에요. 영어·가산점 때문에 내 점수가 학과마다 조금씩 달라지는 곳은 그만큼 막대를 옮겨 그렸어요.' +
+      (hh ? " 가채점이라 내 점수도 띠(±" + n1(hh) + ")로 그렸어요." : "") + (all.skip ? " 실기·농어촌·과목 보류처럼 추정을 내지 않는 곳은 뺐어요." : "") + " 합격을 보장하지 않아요.</p>";
+    sec.innerHTML = h; sec.hidden = false;
+    EPC.tablist(sec.querySelector('[role="tablist"]'), function (k) { if (k === SP.gun) return; SP.gun = k; SP.lim = STEP; SP.ex = {}; SP.open = null; SP.msg = null; renderSpan(); var tb = sec.querySelector('[role="tab"][aria-selected="true"]'); if (tb) tb.focus(); });
+    if (focusId != null) { var fb = sec.querySelector('.sp-row[data-id="' + (window.CSS && CSS.escape ? CSS.escape(String(focusId)) : focusId) + '"]'); if (fb) fb.focus({ preventScroll: true }); }
+  }
+  function spanRowById(id) { return spanItems().filter(function (x) { return String(x.r.id) === String(id); })[0]; }
+  $("span").addEventListener("click", function (e) {
+    var t = e.target.closest ? e.target : null; if (!t || !OUT) return;
+    var b;
+    if ((b = t.closest(".sp-row"))) {
+      var id = b.getAttribute("data-id"), was = SP.open != null && String(SP.open) === id;
+      if (OPEN != null && DHOST === $("sp-dh")) closeDetail(true);
+      SP.open = was ? null : (RIDX[id] ? RIDX[id].id : id); SP.msg = null; renderSpan(id);
+      return;
+    }
+    if ((b = t.closest("[data-swap]"))) {
+      var r = RIDX[b.getAttribute("data-swap")]; if (!r) return;
+      var g = r.gun, before = pickOf(g), rec = recOf(g), prev = EPFX.snap($("rec"));
+      S.picks = S.picks || {};
+      SP.msg = { id: r.id, gun: g, prev: S.picks[g] != null ? S.picks[g] : null, prevRow: before ? before.row.id : null };
+      if (rec && rec.row.id === r.id) delete S.picks[g]; else S.picks[g] = r.id;
+      EPC.save(ST);
+      renderTop(); EPFX.diff($("rec"), prev); renderGrid(); renderSpan(r.id); rkRefresh();
+      return;
+    }
+    if ((b = t.closest("[data-undo]")) && SP.msg) {
+      var m = SP.msg, prev2 = EPFX.snap($("rec"));
+      S.picks = S.picks || {}; if (m.prev == null) delete S.picks[m.gun]; else S.picks[m.gun] = m.prev;
+      EPC.save(ST); SP.msg = null;
+      renderTop(); EPFX.diff($("rec"), prev2); renderGrid(); renderSpan(m.id); rkRefresh();
+      return;
+    }
+    if ((b = t.closest("[data-dt]"))) {
+      var rr = RIDX[b.getAttribute("data-dt")]; if (rr) openDetail(rr, b, $("sp-dh"));
+      return;
+    }
+    if ((b = t.closest("[data-ex]"))) {
+      var eu = b.getAttribute("data-ex"), li = b.closest(".sp-sch"), idx = li ? li.id : "";
+      SP.ex[eu] = 1; renderSpan();
+      var sc = $(idx); if (sc) { var rs = sc.querySelectorAll(".sp-row"); if (rs[CAP]) rs[CAP].focus(); }
+      return;
+    }
+    if (t.closest("#sp-more")) {
+      var first = SP.lim; SP.lim += STEP; renderSpan();
+      var nx = $("sp-u" + first); if (nx) { var fr = nx.querySelector(".sp-row"); if (fr) fr.focus(); }
+    }
+  });
+  $("span").addEventListener("change", function (e) {
+    if (e.target.id !== "sp-jump" || e.target.value === "") return;
+    var i = Number(e.target.value);
+    if (i >= SP.lim) SP.lim = Math.ceil((i + 1) / STEP) * STEP;
+    renderSpan();
+    var u = $("sp-u" + i); if (u) { u.scrollIntoView({ block: "start", behavior: "instant" }); var fr = u.querySelector(".sp-row"); if (fr) fr.focus({ preventScroll: true }); }
+  });
+  $("t-track").addEventListener("change", function () { if (OUT) { SP.open = null; SP.msg = null; SP.lim = STEP; renderSpan(); } });
+
+  /* ---------------- 시작 ---------------- */
+  drawCond();
+  var mqw = window.matchMedia("(max-width:700px)");
+  (mqw.addEventListener ? mqw.addEventListener.bind(mqw, "change") : mqw.addListener.bind(mqw))(function () { if (OUT) { closeDetail(true); renderGrid(); } });
+  setTimeout(function () { run(false); }, 40);
+})();
+</script>
+</body>
+</html>
