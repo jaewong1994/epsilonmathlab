@@ -12,5 +12,5 @@ index.html	2123	3db9ba0fb564a900
 jungsi.html	64354	a566b81be8ee5762
 notice.html	1419	959766e10dc37b06
 report.html	1451	93938b81ace48210
-style.css	71356	ed42bdb43b8518c9
+style.css	71385	85952dc75ff2c754
 susi.html	1454	d358c25bbe8a44cb

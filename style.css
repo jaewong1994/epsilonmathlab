@@ -1126,3 +1126,4 @@ table.t td.zr:empty::before{content:"·"}
 .under .sl{margin:0;font:500 18px/1.6 var(--serif)}
 .under .sl span{color:var(--taupe)}
 .sp-sch{scroll-margin-top:calc(var(--ep-variant-h,0px) + 56px)}
+.sp-jump{white-space:nowrap}
