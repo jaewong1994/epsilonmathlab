@@ -123,7 +123,7 @@
       f.innerHTML = '<div class="wrap"><div class="cols">' +
         '<div><b>입실론수학전문학원 서현고등대입관</b><br>경기 성남시 분당구 돌마로 481 우성프라자<br>031-706-1336 · <a href="https://www.epsilonmath.com/index.php" rel="noopener" target="_blank">공식 홈페이지</a></div>' +
         '<div><b>출처·사용 허락</b><br>' + esc(credit) + '<br>입결 원문: 각 대학 입학처 발표 자료.</div>' +
-        '<div><b>고지</b><br>결과는 작년 입결과 견준 참고 자료이고, 합격을 보장하지 않아요. 지원 전에 모집요강을 꼭 확인해요.</div>' +
+        '<div><b>고지</b><br>결과는 입결·배치참고표와 견준 참고 자료이고, 합격을 보장하지 않아요. 지원 전에 모집요강을 꼭 확인해요.</div>' +
         "</div></div>";
     }
   };
@@ -420,7 +420,7 @@
     }
     var gach = (ch.flags || []).indexOf("est") >= 0 && cv.myHi - cv.myLo > 1e-6;
     var myT = gach ? "가채점 추정 " + fmt(cv.myLo, d) + "~" + fmt(cv.myHi, d) : "내 점수 " + fmt(cv.my, d);
-    var cutT = "작년 컷 " + fmt(cv.lastCut, d);
+    var cutT = (cv.cutLabel || "작년 컷") + " " + fmt(cv.lastCut, d);
     var myFirst = G.my <= G.cut;
     if (myFirst) { put("bl", myT, gach ? G.myLo : G.my, c.row1, "l"); put("bl bcl", cutT, G.cut, c.row1, "r"); }
     else { put("bl", myT, gach ? G.myHi : G.my, c.row1, "r"); put("bl bcl", cutT, G.cut, c.row1, "l"); }

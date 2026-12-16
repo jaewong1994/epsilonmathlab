@@ -3,6 +3,7 @@
  * 모형·모수·검사 결과: ENGINE.md 10장, tools/chance_backtest.js (모수는 거기서 잰 값이고 `node tools/chance_backtest.js --check`가 이 파일의 상수와 맞는지 본다).
  * 불러오는 순서: ep-jungsi.js·ep-susi.js 뒤. 둘 중 하나만 있어도 된다. 전부 순수 함수, 아무것도 저장하지 않는다. 문자열은 평문.
  * 기존 엔진 출력은 읽기만 하고 바꾸지 않는다.
+ * 2026-12-16: jungsi-base2027.js 를 불러오면 row.cut70 은 올해 예측선(배치참고표 2곳 평균)이다. 모형(σ)은 그대로 두고 문장의 이름만 바꾼다(row.base27).
  */
 (function (root) {
 "use strict";
@@ -60,7 +61,7 @@ var NOTES = {
   noCombined: "세 곳의 컷은 같이 움직여서, 하나라도 붙을 확률은 내지 않아요."
 };
 if (EP.susiLines && EP.susiLines.caveat) NOTES.grade5 = EP.susiLines.caveat + " 2027 고3은 5등급제라 그대로 견줄 수 없어요.";
-var METHOD = "작년 컷이 해마다 움직인 폭으로 추정한 범위예요. 합격을 보장하지 않아요.";
+var METHOD = (typeof BASE2027 !== "undefined" ? "기준선을 가운데에 두고, 컷이 해마다 움직인 폭으로 추정한 범위예요." : "작년 컷이 해마다 움직인 폭으로 추정한 범위예요.") + " 합격을 보장하지 않아요.";
 var LABEL = "컷 통과 추정";
 var VERDICT_ORDER = ['good', 'ok', 'try', 'hard', 'lotto'];
 var VERDICT_LABEL = { good: '안정', ok: '적정', 'try': '소신', hard: '도전', lotto: '로또' };
@@ -119,7 +120,7 @@ function jReason(row) {
     case 'practical': return "실기 반영이라 추정하지 않아요.";
     case 'norecruit': return "2027 정시 모집이 없어서 추정하지 않아요.";
     case 'hold': return "과목 선택이 필요해 판정이 보류돼서 추정하지 않아요.";
-    case 'range': return "작년 컷과 차이가 −7점보다 커서 판정 범위 밖이라 추정하지 않아요.";
+    case 'range': return (row.base27 ? "올해 예측선" : "작년 컷") + "과 차이가 −7점보다 커서 판정 범위 밖이라 추정하지 않아요.";
     case 'reflect': return "반영 영역이 달라 비교할 수 없어서 추정하지 않아요.";
     case 'hakjong': return "학생부위주 전형이라 추정하지 않아요.";
     case 'pending': return "점수를 모두 넣으면 추정을 낼 수 있어요.";
@@ -145,7 +146,7 @@ function jungsiRow(row, run) {
     ok: true, text: f.text, loPct: f.loPct, hiPct: f.hiPct, centerPct: centerPctOf(c),
     verdict: row.verdict, verdictLabel: row.verdictLabel || VERDICT_LABEL[row.verdict] || '',
     e: e, my: my, cut: row.cut70, band: P.k, sigma: rnd(sg, 3), s: P.s, h: rnd(h, 3), confidence: P.confidence, flags: flags, notes: notes,
-    sentence: "올해 70%컷이 " + my.toFixed(1) + " 이하로 내려올 가능성을 " + f.text + josa(f.text) + " 추정해요. 작년 컷 " + Number(row.cut70).toFixed(1) + ", 차이 " + sgn(e, 1) + ".",
+    sentence: "올해 70%컷이 " + my.toFixed(1) + " 이하로 내려올 가능성을 " + f.text + josa(f.text) + " 추정해요. " + (row.base27 ? "올해 예측선 " : "작년 컷 ") + Number(row.cut70).toFixed(1) + ", 차이 " + sgn(e, 1) + ".",
     raw: { lo: lo, center: c, hi: hi }
   };
 }
@@ -180,7 +181,7 @@ function jungsiCurve(row, run, opt) {
   });
   return {
     ok: true, axis: { min: lo, max: hi, ticks: niceTicks(lo, hi, [1, 2, 5, 10, 20]), unit: '백분위' },
-    curve: cp.curve, yMax: cp.yMax, my: my, myLo: rnd(Math.max(lo, my - h), 3), myHi: rnd(Math.min(hi, my + h), 3), lastCut: c,
+    curve: cp.curve, yMax: cp.yMax, my: my, myLo: rnd(Math.max(lo, my - h), 3), myHi: rnd(Math.min(hi, my + h), 3), lastCut: c, cutLabel: row.base27 ? "올해 예측선" : "작년 컷",
     shade: { from: lo, to: my }, drift: { from: rnd(c - ch.s, 3), to: rnd(c + ch.s, 3) }, zones: zones, chance: ch
   };
 }

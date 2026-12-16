@@ -1,7 +1,8 @@
 /* ep-jungsi.js — EP.jungsi (2027 정시 지원 조합 계산 엔진)
  * 원본: 「2027 정시 지원 조합」 index.html (정시좌표 데이터·로직 사용 허락). 아래 "원본 N행" 표시 구간은 원본 코드를 한 글자도 바꾸지 않고 옮겼다.
  * 바꾼 것은 오직 (1) 화면 입력 칸($("inKor") 등)을 같은 이름의 가짜 칸으로 대체한 것, (2) 렌더 함수가 DOM에 쓰던 결과를 데이터로 꺼내는 글루 코드.
- * 필요한 데이터 스크립트(먼저 불러올 것): jungsi-data.js, jungsi-data-ext.js, jungsi-official.js, jungsi-ratio2027.js, jungsi-susi-links.js
+ * 필요한 데이터 스크립트(먼저 불러올 것): jungsi-data.js, jungsi-data-ext.js, (선택) jungsi-base2027.js, jungsi-official.js, jungsi-ratio2027.js, jungsi-susi-links.js
+ * jungsi-base2027.js(올해 예측선)를 불러오면 판정 기준선이 올해 예측선으로 바뀐다. 없으면 원본과 똑같이 작년 70%컷으로 판정한다(tools/base2027_patch.js).
  * 자동 생성 파일이다(생성기는 작업 폴더). 직접 고치지 말고 ENGINE.md를 볼 것.
  */
 (function(){
@@ -10,7 +11,13 @@
 var FAKE={};
 function mkEl(){ return {value:"",textContent:"",innerHTML:"",className:"",classList:{add:function(){},remove:function(){},toggle:function(){}},querySelectorAll:function(){return [];},setAttribute:function(){}}; }
 var $ = function(id){ return FAKE[id]||(FAKE[id]=mkEl()); };
-
+/* ---- 올해 예측선(jungsi-base2027.js) 대응 — 파일이 없으면 모두 원래 글자 그대로 ---- */
+var B27 = (typeof BASE2027!=="undefined" && !!BASE2027 && !!BASE2027.rows);
+var GCUT = B27? "기준선" : "작년 컷";
+function CW(r){ return (r&&r.b27)? "올해 예측선" : "작년 70%컷"; }
+function CWs(r){ return (r&&r.b27)? "올해 예측선" : "작년 컷"; }
+function FC(r){ return (r&&r.b27)? fmt(r.p70,1) : fmt(r.p70); }
+function P26(r){ return (r && r.p70_26!==undefined && r.p70_26!==null)? r.p70_26 : (r? r.p70 : undefined); }
 
 /* ===== 원본 613~1368행 (상태·결격규칙·영어보정·판정·분야·가채점 변환) ===== */
       var inKor=$("inKor"), inMath=$("inMath"), inT1=$("inT1"), inT2=$("inT2"), inEng=$("inEng");
@@ -594,9 +601,9 @@ var $ = function(id){ return FAKE[id]||(FAKE[id]=mkEl()); };
       function verdictSayHtml(v, r){
         if(!v) return "";
         var a=Math.abs(v.effDiff);
-        var rel = v.effDiff>=0.05 ? "작년 합격선보다 "+a.toFixed(1)+"점 위예요"
-          : v.effDiff<=-0.05 ? "작년 합격선보다 "+a.toFixed(1)+"점 아래예요"
-          : "작년 합격선과 거의 같은 점수예요";
+        var rel = v.effDiff>=0.05 ? (r&&r.b27?"올해 예측선보다 ":"작년 합격선보다 ")+a.toFixed(1)+"점 위예요"
+          : v.effDiff<=-0.05 ? (r&&r.b27?"올해 예측선보다 ":"작년 합격선보다 ")+a.toFixed(1)+"점 아래예요"
+          : (r&&r.b27?"올해 예측선과 거의 같은 점수예요":"작년 합격선과 거의 같은 점수예요");
         var tail="";
         /* 구간 안에서도 차이 크기에 따라 꼬리를 나눈다 — 같은 '적정'이라도
            합격선 위 +0.1점과 아래 -1.0점의 위험도가 같아 보이면 안 되기 때문.
@@ -624,6 +631,7 @@ var $ = function(id){ return FAKE[id]||(FAKE[id]=mkEl()); };
         if(r && r.chu && (v.k==="try" || v.k==="hard" || v.k==="lotto")){
           tail += " 작년엔 예비 "+r.chu+"번까지 합격했어요.";
         }
+        if(r&&r.b27) tail=tail.replace(/작년 기준으로/g,"올해 예측선 기준으로");
         return '<div class="sayline">'+rel+"."+tail+'</div>';
       }
 
@@ -885,7 +893,7 @@ var $ = function(id){ return FAKE[id]||(FAKE[id]=mkEl()); };
           if(state.tam1Mode) parts += (parts? " · " : "") + "탐구 상위 1과목 추정 <b>"+state.tamTop+"</b>";
           d.innerHTML = parts
             + (state.eng? " · 영어 <b>"+state.eng+"등급</b>" : "")
-            + "<br>추정 평균백분위 "+state.avg.toFixed(1)+"은 <b>가채점 추정치</b>입니다. 범위 추정은 판정에 보수값(하한)을 썼고, 아래 학과 카드는 작년 70%컷과의 차이로 판정합니다."
+            + "<br>추정 평균백분위 "+state.avg.toFixed(1)+"은 <b>가채점 추정치</b>입니다. 범위 추정은 판정에 보수값(하한)을 썼고, 아래 학과 카드는 "+(B27?"올해 예측선(없는 학과는 작년 70%컷)":"작년 70%컷")+"과의 차이로 판정합니다."
             + (state.eng===null? "<br><b>영어 등급이 비어 있어</b> 영어 보정과 영어 등급이 걸린 응시 자격은 임시 판정입니다. 영어 등급을 넣으면 확정됩니다." : "");
           return;
         }
@@ -924,7 +932,7 @@ var $ = function(id){ return FAKE[id]||(FAKE[id]=mkEl()); };
           + (state.eng? " · 영어 <b>"+state.eng+"등급</b>" : "")
           + (state.tam1Mode
             ? "<br>평균백분위 "+state.avg.toFixed(1)+" (3영역식: 국어·수학·탐구 상위 1과목)입니다. <b>탐구 상위 1과목 기준 판정</b>이라 탐구 1과목만 반영하는 대학만 아래에 표시합니다."
-            : "<br>평균백분위 "+state.avg.toFixed(1)+" (3영역식: 국어·수학·탐구평균)입니다. 아래 학과 카드는 작년 70%컷과의 차이로 판정합니다.")
+            : "<br>평균백분위 "+state.avg.toFixed(1)+" (3영역식: 국어·수학·탐구평균)입니다. 아래 학과 카드는 "+(B27?"올해 예측선(없는 학과는 작년 70%컷)":"작년 70%컷")+"과의 차이로 판정합니다.")
           + (state.eng===null? "<br><b>영어 등급이 비어 있어</b> 영어 보정과 영어 등급이 걸린 응시 자격은 임시 판정입니다. 영어 등급을 넣으면 확정됩니다." : "")
           + (vals.indexOf(0)>-1? "<br><b>백분위 0</b>이 입력돼 있습니다. 백분위는 정수입니다 — 0이 맞는지 확인해 주세요." : "");
       }
@@ -934,7 +942,7 @@ var $ = function(id){ return FAKE[id]||(FAKE[id]=mkEl()); };
       function tcReason(g, k){
         if(k==="ok") return "추천 이유 — 적정 구간에서 내 점수와 가장 가까운 자리예요.";
         if(k==="good") return g==="다"
-          ? "추천 이유 — 다군은 안전하게, 안정 구간에서 작년 컷이 가장 높은 자리예요."
+          ? "추천 이유 — 다군은 안전하게, 안정 구간에서 "+GCUT+"이 가장 높은 자리예요."
           : g==="가"
           ? "추천 이유 — 적정·소신 구간에 자리가 없어 안정 구간에서 골랐어요."
           : "추천 이유 — 적정 구간에 자리가 없어 안정 구간에서 골랐어요.";
@@ -968,7 +976,7 @@ var $ = function(id){ return FAKE[id]||(FAKE[id]=mkEl()); };
         var left=Math.min(50,pct), width=Math.abs(pct-50);
         return '<div class="diffbar"><div class="fill" style="left:'+left+'%;width:'+width+'%;background:'+c+'"></div>'
           +'<div class="zero"></div><div class="dot" style="left:'+pct+'%;background:'+c+'"></div></div>'
-          +'<div class="diffscale"><span>−10 (컷보다 부족)</span><span>작년 70%컷</span><span>+10 (안정)</span></div>';
+          +'<div class="diffscale"><span>−10 (컷보다 부족)</span><span>'+(B27?"기준선":"작년 70%컷")+'</span><span>+10 (안정)</span></div>';
       }
 
       function engBadgeHtml(r){
@@ -1088,8 +1096,8 @@ var $ = function(id){ return FAKE[id]||(FAKE[id]=mkEl()); };
         if(churn>0) reasons.push("다만 작년에 충원이 깊었던 학과는 올해 지원자가 몰려 컷이 반등하는 경우도 많습니다.");
         /* 전년 컷 변화 신호는 입학처 원문으로 대조한 서강대만 표시 */
         if(r.u==="서강대학교" && r.dcut!==null&&r.dcut!==undefined){
-          if(r.dcut<=-5){ score+=3; reasons.push("백분위 컷이 전년 대비 <b>"+fmt(r.dcut,1)+"점</b> 변동했습니다 (전년 "+fmt(r.p70_25,1)+" → 작년 "+fmt(r.p70)+")."); }
-          else if(r.dcut<=-3){ score+=2; reasons.push("백분위 컷이 전년 대비 <b>"+fmt(r.dcut,1)+"점</b> 변동했습니다 (전년 "+fmt(r.p70_25,1)+" → 작년 "+fmt(r.p70)+")."); }
+          if(r.dcut<=-5){ score+=3; reasons.push("백분위 컷이 전년 대비 <b>"+fmt(r.dcut,1)+"점</b> 변동했습니다 (전년 "+fmt(r.p70_25,1)+" → 작년 "+fmt(P26(r))+")."); }
+          else if(r.dcut<=-3){ score+=2; reasons.push("백분위 컷이 전년 대비 <b>"+fmt(r.dcut,1)+"점</b> 변동했습니다 (전년 "+fmt(r.p70_25,1)+" → 작년 "+fmt(P26(r))+")."); }
         }
         if(r.gmove){
           /* 올해(2027) 모집군 이동 신호 — 군이 바뀌는 첫해에는 함께 비교되는 대학 조합이 달라져 컷이 흔들리기 쉽다.
@@ -1163,7 +1171,7 @@ var $ = function(id){ return FAKE[id]||(FAKE[id]=mkEl()); };
           +'<span class="sigscore '+grade[0]+'">'+grade[1]+' · 신호 '+x.score.toFixed(1)+'점</span>'
           +'<span class="gbadge '+GCLASS[r.g]+'">'+r.g+'군</span></div>'
           +'<div class="dname'+tam1Cls(r)+'">'+r.d+'</div>'
-          +'<div class="statrow"><span>'+nBothB(r)+'</span><span class="cut">작년 70%컷 <b>'+fmt(r.p70)+'</b></span>'
+          +'<div class="statrow"><span>'+nBothB(r)+'</span><span class="cut">'+CW(r)+' <b>'+FC(r)+'</b></span>'
           +(v? '<span class="verdict v-'+v.k+'">'+v.label+(state.mode==="est"?" · 추정":"")+' <small>'+fmtDiff(v.effDiff!==undefined? v.effDiff : diff)+'점</small></span>'+engBreakHtml(r, diff):"")
           +'</div>'
           +(v && v.boosted? boostNoteHtml(r):"")
@@ -1204,8 +1212,8 @@ var $ = function(id){ return FAKE[id]||(FAKE[id]=mkEl()); };
             ? "점수를 입력하면 <b>선택한 분야("+fieldNames+") 안의 내 점수권 펑크 신호</b>만 걸러서 보여줍니다. 선택한 분야 기준 모집단위는 <b>"+fieldTotal+"개</b>입니다. 아직 점수가 입력되지 않았습니다."
             : "점수를 입력하면 <b>내 점수권 펑크 신호</b>만 걸러서 보여줍니다. 아직 점수가 입력되지 않았습니다.";
           wrapEl.innerHTML = fieldActive
-            ? '<div class="empty">아직 점수가 입력되지 않았습니다.<br>위 입력란에 네 영역 점수를 입력하면, 선택한 분야('+fieldNames+') 안에서 내 점수 근처(작년 컷과의 차이 −4 ~ −1)에서 노려볼 만한 펑크 신호를 걸러서 보여줍니다. −4 아래는 ‘로또 도전’ 탭에 따로 모았습니다.</div>'
-            : '<div class="empty">아직 점수가 입력되지 않았습니다.<br>위 입력란에 네 영역 점수를 입력하면, 내 점수 근처(작년 컷과의 차이 −4 ~ −1)에서 노려볼 만한 펑크 신호를 걸러서 보여줍니다. −4 아래는 ‘로또 도전’ 탭에 따로 모았습니다.</div>';
+            ? '<div class="empty">아직 점수가 입력되지 않았습니다.<br>위 입력란에 네 영역 점수를 입력하면, 선택한 분야('+fieldNames+') 안에서 내 점수 근처('+GCUT+'과의 차이 −4 ~ −1)에서 노려볼 만한 펑크 신호를 걸러서 보여줍니다. −4 아래는 ‘로또 도전’ 탭에 따로 모았습니다.</div>'
+            : '<div class="empty">아직 점수가 입력되지 않았습니다.<br>위 입력란에 네 영역 점수를 입력하면, 내 점수 근처('+GCUT+'과의 차이 −4 ~ −1)에서 노려볼 만한 펑크 신호를 걸러서 보여줍니다. −4 아래는 ‘로또 도전’ 탭에 따로 모았습니다.</div>';
           moreEl.classList.add("hidden");
           return;
         }
@@ -1281,7 +1289,7 @@ var $ = function(id){ return FAKE[id]||(FAKE[id]=mkEl()); };
         }
         if(state.avg===null){
           metaEl.innerHTML="점수를 입력하면 <b>차이 −4 아래 로또 도전 자리</b>를 신호 순으로 보여줍니다. 아직 점수가 입력되지 않았습니다.";
-          wrapEl.innerHTML='<div class="empty">아직 점수가 입력되지 않았습니다.<br>위 입력란에 네 영역 점수를 입력하면, 작년 컷과의 차이 −7 이상 −4 미만 구간에서 신호가 포착된 자리를 보여줍니다.</div>';
+          wrapEl.innerHTML='<div class="empty">아직 점수가 입력되지 않았습니다.<br>위 입력란에 네 영역 점수를 입력하면, '+GCUT+'과의 차이 −7 이상 −4 미만 구간에서 신호가 포착된 자리를 보여줍니다.</div>';
           moreEl.classList.add("hidden");
           return;
         }
@@ -1467,7 +1475,7 @@ function warningsOut(hasTop){
   if(hasTop) w.push(TC_WARN);
   return w;
 }
-var TC_WARN = "⚠ 이 판정은 작년 백분위 컷과의 단순 비교입니다. 실제 합격선은 12월 11일 성적 발표 이후 공개되는 대학별 환산점수(반영비율·가산점) 기준으로 달라집니다. 그 기준이 나오면 지원 전 그때 꼭 다시 확인하셔야 합니다.";
+var TC_WARN = B27? "⚠ 이 판정은 입시기관 배치참고표 2곳을 평균한 올해 예측선(없는 학과는 작년 백분위 컷)과의 단순 비교입니다. 실제 합격선은 대학별 환산점수(반영비율·가산점) 순으로 정해지니, 지원 전 대학별 환산점수로 꼭 다시 확인하세요." : "⚠ 이 판정은 작년 백분위 컷과의 단순 비교입니다. 실제 합격선은 12월 11일 성적 발표 이후 공개되는 대학별 환산점수(반영비율·가산점) 기준으로 달라집니다. 그 기준이 나오면 지원 전 그때 꼭 다시 확인하셔야 합니다.";
 
 /* ---------- 행(row) 하나를 데이터로 ---------- */
 function rowOut(r){
@@ -1496,7 +1504,7 @@ function rowOut(r){
   if(REORG[r.u+"|"+r.d]) badges.push({kind:"reorg",label:"2027 모집단위 개편"});
   B("eng", engBadgeHtml(r)); B("tam", tamBadgeHtml(r)); B("req", reqBadgeHtml(r));
   if(r.chg) badges.push({kind:"chg",label:r.chg});
-  if(r.p70&&r.p50&&(r.p70-r.p50)>=5) badges.push({kind:"lowconf",label:"컷 신뢰도 낮음"});
+  if(P26(r)&&r.p50&&(P26(r)-r.p50)>=5) badges.push({kind:"lowconf",label:"컷 신뢰도 낮음"});
   var notes=[];
   function N(html){ var t=T(html); if(t) notes.push(t); }
   if(reflectCut(r)!==undefined) notes.push("반영영역이 달라 비교 불가 — 입학처 기준 70%CUT "+reflectCut(r)+" (국+탐 반영, 수학 미반영)");
@@ -1509,7 +1517,7 @@ function rowOut(r){
   var q = reqEval(r);
   var o = {
     id:id, u:r.u, d:r.d, gun:r.g, campus:campusOf(r), field:fieldOf(r), track:trackOf(r),
-    quota:r.n, quotaLast:r.n26||null, quotaText:nBoth(r), cut70:r.p70, cut50:r.p50,
+    quota:r.n, quotaLast:r.n26||null, quotaText:nBoth(r), cut70:r.p70, cut50:r.p50, cutLabel:CW(r), cutLast:P26(r), base27:!!r.b27,
     comp:r.comp===undefined?null:r.comp, chu:r.chu===undefined?null:r.chu, ratio:r.ratio===undefined?null:r.ratio,
     diff:diff, effDiff:effDiff, engAdj:(function(){ var e=engAdjOf(r); return e<0? e : 0; })(),
     verdict: v? v.k : null, verdictLabel: v? v.label : null, estimated: state.mode==="est",
@@ -1524,7 +1532,7 @@ function rowOut(r){
   return o;
 }
 function diffTextOf(x){ return T(diffHtml(x)); }
-function pickLine(x){ return "작년 컷 "+fmt(x.r.p70)+" · 차이 "+diffTextOf(x)+" · "+nBoth(x.r); }
+function pickLine(x){ return CWs(x.r)+" "+FC(x.r)+" · 차이 "+diffTextOf(x)+" · "+nBoth(x.r); }
 
 /* ---------- 1순위 추천: 군마다 하나 (원본 renderTopCombo) ---------- */
 function computeTopCombo(){
@@ -1572,7 +1580,7 @@ function computeTopCombo(){
       if(reqEval(r) && reqEval(r).st==="warn") warns.push("응시 조건 확인 필요 "+reqEval(r).msg);
       res.items.push({ gun:g, row:rowOut(r), track:candTr, pick:cand.pickK, verdict:v.k, verdictLabel:v.label, effDiff:v.effDiff,
         statusLabel: v.label+(state.mode==="est"?" · 추정":"")+" "+fmtDiff(v.effDiff)+"점",
-        line: "작년 컷 "+fmt(r.p70)+" · "+nBoth(r), say:T(verdictSayHtml(v, r)), reason:tcReason(g, cand.pickK), warnings:warns });
+        line: CWs(r)+" "+FC(r)+" · "+nBoth(r), say:T(verdictSayHtml(v, r)), reason:tcReason(g, cand.pickK), warnings:warns });
     } else {
       res.items.push({ gun:g, row:null, track:null, pick:null, verdict:null, verdictLabel:null, effDiff:null, statusLabel:"추천할 자리가 없습니다", line:"조건에 맞는 모집단위가 없습니다", say:"", reason:"", warnings:[] });
     }
@@ -1615,7 +1623,7 @@ function computeCombo(){
     detail[g] = cand.map(function(x){
       var v=verdictOf(x.diff, x.r);
       return { kind:v.k, label:v.label, row:rowOut(x.r), diff:x.diff, diffText:diffTextOf(x),
-        line:"작년 70%컷 "+fmt(x.r.p70)+" · 차이 "+diffTextOf(x)+" · "+nBoth(x.r)+(x.r.chu? " · 작년 예비 "+x.r.chu+"번까지" : (x.r.chu===0? " · 작년 추가합격 없음":""))+" · 50% 지점 "+fmt(x.r.p50) };
+        line:CW(x.r)+" "+FC(x.r)+" · 차이 "+diffTextOf(x)+" · "+nBoth(x.r)+(x.r.chu? " · 작년 예비 "+x.r.chu+"번까지" : (x.r.chu===0? " · 작년 추가합격 없음":""))+" · 50% 지점 "+fmt(x.r.p50) };
     });
   });
   out.combo=combo; out.detail=detail;
@@ -1683,7 +1691,7 @@ function computeAlt(){
   }
   var alt=[
     variant("stable","안정 위주 조합","세 군 모두 안정 판정에 드는 학과 중 컷이 가장 높은 곳으로 채운 조합입니다."),
-    variant("fit","적정·균형 조합","세 군 모두 작년 컷과 가장 가까운 학과로 채운 조합입니다. 1순위 추천의 적정 픽과 겹칠 수 있습니다."),
+    variant("fit","적정·균형 조합","세 군 모두 "+GCUT+"과 가장 가까운 학과로 채운 조합입니다. 1순위 추천의 적정 픽과 겹칠 수 있습니다."),
     variant("challenge","소신·도전 조합","세 군 모두 내 점수보다 컷이 높은 소신·도전·로또 구간(차이 −7~−1) 안에서 가장 높은 컷에 도전하는 조합입니다. 충원이 깊은 학과인지 함께 확인하세요.")
   ];
   var extraV={ kind:"extra", title:"군별 추가 후보", desc:"1순위 추천(안정 구간 최상단·적정 픽)에 들지 않은 학과 중 내 점수와 가장 가까운 학과들입니다.", byGun:{} };
@@ -1805,7 +1813,7 @@ function officialData(r){
     }
   }
   var last = meta[rows[rows.length-1].y] || {};
-  res.basis = "기준: "+(last.metric||"")+(last.base? " · "+last.base+" 기준" : "")+". 대학마다 산출 방식이 달라 다른 대학 숫자와 직접 비교하면 안 됩니다. 위 판정(어디가 공시 70%컷)에는 섞지 않았습니다.";
+  res.basis = "기준: "+(last.metric||"")+(last.base? " · "+last.base+" 기준" : "")+". 대학마다 산출 방식이 달라 다른 대학 숫자와 직접 비교하면 안 됩니다. 위 판정("+(B27?"올해 예측선·어디가 공시 70%컷":"어디가 공시 70%컷")+")에는 섞지 않았습니다.";
   var seen={};
   rows.forEach(function(o){ if(o.derived && !seen[o.derived]){ seen[o.derived]=1; res.notes.push(o.derived); } });
   res.sourceName = r.u+" 입학처 발표 PDF";
@@ -1852,7 +1860,8 @@ function detail(id, inp){
     di("충원배율", r.ratio===0? "작년 추가합격 없음" : (r.ratio!==null&&r.ratio!==undefined? fmt(r.ratio,2)+"배":"—"))
   ];
   var notes=[];
-  if(r.p70&&r.p50&&r.p70>r.p50) notes.push("이 학과는 작년 70%컷이 50% 지점보다 높게 표시됩니다. 어디가 공시는 환산점수 순으로 집계돼, 과목별 반영비율 차이로 백분위 평균이 역전될 수 있어 생기는 현상입니다.");
+  if(P26(r)&&r.p50&&P26(r)>r.p50) notes.push("이 학과는 작년 70%컷이 50% 지점보다 높게 표시됩니다. 어디가 공시는 환산점수 순으로 집계돼, 과목별 반영비율 차이로 백분위 평균이 역전될 수 있어 생기는 현상입니다.");
+  if(r.b27){ out.stats.unshift(di("작년 70%컷 (2026 최종등록자)", fmt(P26(r), P26(r)%1?1:0))); out.stats.unshift(di("올해 예측선 (2027 실채점 배치참고표 2곳 평균)", fmt(r.p70,1))); }
   out.subj=null;
   if(r.pk!==null&&r.pk!==undefined){
     out.subj={ label:"70% 지점 학생의 과목별 백분위(참고)", items:[
@@ -1873,11 +1882,11 @@ function detail(id, inp){
   if(r.gmove){
     var gmParts=r.gmove.split(">");
     if(gmParts.length===2){
-      notes.push("2027학년도 입시부터 모집군이 "+gmParts[0]+"군에서 "+gmParts[1]+"군으로 변경됐습니다 — 위에 표시된 작년 컷은 "+gmParts[0]+"군 기준입니다"
+      notes.push("2027학년도 입시부터 모집군이 "+gmParts[0]+"군에서 "+gmParts[1]+"군으로 변경됐습니다"+(r.b27? " — 올해 예측선은 "+gmParts[1]+"군 기준이고, 작년 70%컷("+fmt(P26(r))+")은 "+gmParts[0]+"군 기준입니다" : " — 위에 표시된 작년 컷은 "+gmParts[0]+"군 기준입니다")
         +((gmParts[0]==="다"&&(gmParts[1]==="가"||gmParts[1]==="나"))? " 작년 수치는 다군 기준이라 올해 "+gmParts[1]+"군에서는 충원 양상이 정상화될 수 있습니다.":""));
     }
   }
-  if(r.p50!==null&&r.p50!==undefined&&r.p70!==null&&r.p70!==undefined&&r.p50<r.p70){
+  if(r.p50!==null&&r.p50!==undefined&&r.p70!==null&&r.p70!==undefined&&r.p50<P26(r)){
     notes.push("50% 지점이 70% 지점보다 낮게 보이는 이유 — 순위를 가르는 기준은 백분위 평균이 아니라 대학 환산점수라서, 50% 지점 학생 한 명의 백분위 평균이 70% 지점 학생보다 낮을 수 있습니다.");
   }
   if(reflectCut(r)!==undefined) notes.push("이 학과는 국어+탐구만 반영(수학 미반영)합니다. 입학처 기준 70%CUT은 "+reflectCut(r)+"이며, 전 과목 평균인 위 70% 지점 값과 직접 비교할 수 없어 자동 판정에서 제외했습니다.");
@@ -1926,8 +1935,8 @@ function subjects(){
     eng: [1,2,3,4,5,6,7,8,9],
     rawMax: { kor:100, math:100, t1:50, t2:50 },
     fields: FIELDS.slice(),
-    sorts: [ {value:"rec",label:"추천순"},{value:"diff",label:"내 점수와 차이순"},{value:"cutdesc",label:"작년 컷 높은 순"},{value:"cutasc",label:"작년 컷 낮은 순"},{value:"quota",label:"모집인원 많은 순"},{value:"ratio",label:"충원배율 높은 순"} ],
-    verdicts: [ {value:"all",label:"전체"},{value:"good",label:"안정 (70%컷보다 +0.5 이상)"},{value:"ok",label:"적정 (−1 이상 +0.5 미만)"},{value:"try",label:"소신 (−3 이상 −1 미만)"},{value:"hard",label:"도전 (−4 이상 −3 미만)"},{value:"lotto",label:"로또 (−7 이상 −4 미만)"} ],
+    sorts: [ {value:"rec",label:"추천순"},{value:"diff",label:"내 점수와 차이순"},{value:"cutdesc",label:GCUT+" 높은 순"},{value:"cutasc",label:GCUT+" 낮은 순"},{value:"quota",label:"모집인원 많은 순"},{value:"ratio",label:"충원배율 높은 순"} ],
+    verdicts: [ {value:"all",label:"전체"},{value:"good",label:"안정 ("+(B27?"기준선":"70%컷")+"보다 +0.5 이상)"},{value:"ok",label:"적정 (−1 이상 +0.5 미만)"},{value:"try",label:"소신 (−3 이상 −1 미만)"},{value:"hard",label:"도전 (−4 이상 −3 미만)"},{value:"lotto",label:"로또 (−7 이상 −4 미만)"} ],
     punkSorts: [ {value:"sig",label:"신호 점수 높은 순"},{value:"uni",label:"좋은 대학순"},{value:"field",label:"영역별 가능 펑크"} ],
     tracks: [ {value:"gen",label:"일반전형"},{value:"rural",label:"농어촌전형"} ],
     genders: [ {value:"m",label:"남학생"},{value:"f",label:"여학생"} ],
@@ -1961,25 +1970,26 @@ var META = (function(){
     baseUniversities:U(b), baseUnits:b.length, extraUniversities:xnew, extraCampuses:xc, extraUnits:x.length,
     officialYears:yr, official3yUniversities:n3, ratioUniversities:rcnt, susiLinkUniversities:scnt, ruralUnits:DATA.length-nr.length };
   var fmtK = function(n){ return n.toLocaleString("en-US"); };
-  var sources = [
+  var sources = (B27? ["올해 예측선 · 2027학년도 수능 실채점 기준 입시기관 배치참고표 2곳의 학과별 국수탐 백분위 지원선을 평균백분위로 바꿔 평균한 값 ("+fmtK(BASE2027.meta.appliedLive||BASE2027.meta.applied)+"개 모집단위, 그중 "+fmtK(BASE2027.meta.one)+"개는 1곳 값). 짝을 찾지 못한 모집단위와 농어촌전형은 작년 70%컷으로 판정합니다."] : []).concat([
     "작년 컷 기본 자료 · 대입정보포털 ‘어디가’ 2026학년도 정시 결과(최종등록자) "+counts.baseUniversities+"개 대학 "+fmtK(counts.baseUnits)+"개 모집단위 (정리·판정 로직: 정시좌표(빡쌤수학) 제공)",
     "대학 추가 · ‘어디가’ 대학별 「전형평가기준 및 결과공개」에서 직접 옮긴 "+counts.extraUniversities+"개 대학"+(counts.extraCampuses? " + 기존 대학의 다른 캠퍼스 "+counts.extraCampuses+"곳 ·" : "")+" "+fmtK(counts.extraUnits)+"개 모집단위 (2026-11-28 추가 · 2027 응시자격·반영비율은 아직 대조 전)",
     "여러 해 입결 · 각 대학 입학처 원문 정시 입시결과 "+counts.officialUniversities+"개 대학 "+counts.officialYears+"학년도 (3개년 이상 "+counts.official3yUniversities+"개 대학) (연도별 안정·적정 판정, 상위80%·평균 자료는 경고 표시)",
     "2027 반영비율 · 각 대학 2027학년도 정시모집요강 "+counts.ratioUniversities+"개 대학 (계열별 국·수·영·탐 비율, 영어 방식, 가산점)",
     "가채점 변환 · 7개 기관 예상 등급컷 (2026-11-19~20)",
     "수시 참고 · 입시결과 원문 링크 "+counts.susiLinkUniversities+"개 대학 · 학생부교과 입결 26개 대학"
-  ];
+  ]);
   return {
     title: "2027학년도 정시 지원 조합",
     universities: counts.universities, units: counts.units, counts: counts, unitsText: fmtK(counts.units),
     sources: sources,
     sourceFooter: "출처 · 한국대학교육협의회 대입정보포털 ‘어디가’ 공시 2026학년도 정시 전형결과(최종등록자 기준), 2025학년도 공시(전년 대조용 — 서강대는 서강대 입학처 2025 입시결과 원문으로 정정, 그 밖의 대학은 원문 대조 전까지 컷 변화 신호를 표시하지 않음 — 단, 경상국립대·성신여대는 원문 대조를 마쳐 급등 표시 중) · 가채점 변환은 메가스터디·EBSi·종로학원·유웨이·이투스·대성마이맥·진학사 예상 등급컷(2026-11-19~20 발표분, 전부 예상치) 기준",
-    disclaimer: "이 페이지는 작년 공시 데이터를 바탕으로 한 참고용 대조 도구입니다. 합격 가능성을 확정하거나 보장하지 않으며, 최종 지원 결정은 각 대학 2027학년도 모집요강과 공식 발표를 기준으로 하시기 바랍니다.",
-    privacyNotes: ["※ 판정은 작년(2026학년도) 최종등록자 70%컷과의 단순 비교로 만든 참고용입니다. 대학별 반영비율·과학탐구 가산점은 반영되지 않았고, 영어는 각 대학 요강·입학처 공지의 등급표(감점·비율·반영점수·변환표준점수)를 평균백분위로 근사 환산하되, 작년 합격생 평균 영어 등급과 비교한 상대 보정으로 반영했습니다. 올해 영어가 쉬워(1등급 비율 예상 약 8%, 작년 3.11%) 올해 등급은 작년 등급 분포에서의 위치로 환산해 비교했으며, 올해 분포는 입시기관 예상 기준이라 12월 11일 평가원 확정 발표 후 교체할 예정입니다. 응시 자격(결격) 조건이 있는 모집단위는 입력한 선택과목·탐구 구성·등급으로 판정해, 결격이 확정되면 결과에서 제외하고 판정이 어려운 경우에는 경고로 표시했습니다. 가채점 변환은 추정치입니다. 실제 성적 발표 후 각 대학 모집요강과 백분위로 다시 확인하세요.","입력한 점수는 이 기기 안에서만 계산되며 서버로 전송되지 않습니다. 편의를 위해 입력값은 이 기기(브라우저)에만 자동 저장됩니다."],
+    disclaimer: "이 페이지는 "+(B27?"작년 공시 데이터와 올해 입시기관 배치참고표 평균을":"작년 공시 데이터를")+" 바탕으로 한 참고용 대조 도구입니다. 합격 가능성을 확정하거나 보장하지 않으며, 최종 지원 결정은 각 대학 2027학년도 모집요강과 공식 발표를 기준으로 하시기 바랍니다.",
+    privacyNotes: ["※ 판정은 "+(B27?"올해 예측선(2027 수능 실채점 배치참고표 2곳 평균 · 짝이 없는 학과는 작년 최종등록자 70%컷)":"작년(2026학년도) 최종등록자 70%컷")+"과의 단순 비교로 만든 참고용입니다. 대학별 반영비율·과학탐구 가산점은 반영되지 않았고, 영어는 각 대학 요강·입학처 공지의 등급표(감점·비율·반영점수·변환표준점수)를 평균백분위로 근사 환산하되, 작년 합격생 평균 영어 등급과 비교한 상대 보정으로 반영했습니다. 올해 영어가 쉬워(1등급 비율 예상 약 8%, 작년 3.11%) 올해 등급은 작년 등급 분포에서의 위치로 환산해 비교했으며, 올해 분포는 입시기관 예상 기준이라 12월 11일 평가원 확정 발표 후 교체할 예정입니다. 응시 자격(결격) 조건이 있는 모집단위는 입력한 선택과목·탐구 구성·등급으로 판정해, 결격이 확정되면 결과에서 제외하고 판정이 어려운 경우에는 경고로 표시했습니다. 가채점 변환은 추정치입니다. 실제 성적 발표 후 각 대학 모집요강과 백분위로 다시 확인하세요.","입력한 점수는 이 기기 안에서만 계산되며 서버로 전송되지 않습니다. 편의를 위해 입력값은 이 기기(브라우저)에만 자동 저장됩니다."],
     credit: "데이터 정리와 판정 로직은 정시좌표(빡쌤수학, pparkssammath.vercel.app)에서 사용 허락을 받아 가져왔습니다.",
     creditShort: "데이터 정리와 판정 로직은 정시좌표(빡쌤수학)에서 사용 허락을 받아 가져왔습니다.",
     bands: [ {k:"good",label:"안정",min:0.5}, {k:"ok",label:"적정",min:-1}, {k:"try",label:"소신",min:-3}, {k:"hard",label:"도전",min:-4}, {k:"lotto",label:"로또",min:-7} ],
-    bandNote: "70%컷 대비 +0.5 이상 안정 · −1 이상 적정 · −3 이상 소신 · −4 이상 도전 · −7 이상 로또 (−7 미만은 판정 범위 밖)",
+    bandNote: (B27?"기준선":"70%컷")+" 대비 +0.5 이상 안정 · −1 이상 적정 · −3 이상 소신 · −4 이상 도전 · −7 이상 로또 (−7 미만은 판정 범위 밖)",
+    base2027: B27? { made:BASE2027.meta.made, applied:(BASE2027.meta.appliedLive||BASE2027.meta.applied), oneSource:BASE2027.meta.one } : null,
     dataYear: 2026, targetYear: 2027
   };
 })();

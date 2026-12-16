@@ -25,7 +25,7 @@
       <div class="sheet-sec" id="rec"></div>
       <section class="sheet-sec" id="gsec" aria-label="군 × 판정 배치표">
         <div class="gtitle"><h2>군 × 판정 배치표</h2><label id="trk" hidden>계열<select class="fld" id="t-track"><option value="전체">전체</option><option value="인문">인문</option><option value="자연">자연</option></select></label></div>
-        <ul class="legend"><li>가·나·다군에서 한 곳씩 골라요. 위 줄일수록 안전해요.</li><li>‘내 점수 − 작년 컷’이 +면 여유가 있어요. 줄을 누르면 자세히 나와요.</li></ul>
+        <ul class="legend"><li>가·나·다군에서 한 곳씩 골라요. 위 줄일수록 안전해요.</li><li>‘내 점수 − 기준선’이 +면 여유가 있어요. 기준선은 올해 예측선(입시기관 배치참고표 2곳 평균)이에요. 줄을 누르면 자세히 나와요.</li></ul>
         <div id="grid2"></div>
         <div class="hardrow" id="hardrow" hidden></div>
         <div id="dtl" class="dtlhost"></div>
@@ -40,6 +40,7 @@
 
 <script src="engine/jungsi-data.js"></script>
 <script src="engine/jungsi-data-ext.js"></script>
+<script src="engine/jungsi-base2027.js"></script>
 <script src="engine/jungsi-official.js"></script>
 <script src="engine/jungsi-ratio2027.js"></script>
 <script src="engine/jungsi-susi-links.js"></script>
@@ -56,6 +57,8 @@
   var OUT = null, INP = null, SHOWN = {}, OPEN = null, RIDX = {}, TOPR = {}, DHOST = null, lastBtn = null, LASTKEY = "", runId = 0, FIND = null;
   var CH = EPC.ch, CT = EPC.chart, CHM = EP.chance.meta;
   var $ = function (id) { return document.getElementById(id); };
+  /* 12-16 올해 예측선(jungsi-base2027.js): 있으면 판정 기준선 이름이 '기준선', 없으면 원래대로 '작년 컷' */
+  var B27 = !!(meta && meta.base2027), CUTN = B27 ? "기준선" : "작년 컷";
   var VK = ["good", "ok", "try", "hard", "lotto"];
   var CRIT = { good: "+0.5 이상", ok: "−1 이상", "try": "−3 이상", hard: "−4 이상", lotto: "−7 이상" };
   var n1 = EPC.f1, sg = EPC.signed, MAIN = document.querySelector("main");
@@ -258,7 +261,7 @@
     h = '<h2 class="q">내 점수로 어디까지 쓸 수 있을까요?</h2>';
     if (ex) h += '<p class="exnote">예시 점수로 본 결과예요.</p>';
     h += '<div class="res" id="lead" aria-live="polite" aria-atomic="true">' + esc(lab) + '<span class="avg" data-fx="avg" data-fxv="' + o.avg + '" data-fxgood="up" data-fxd="1" data-fxnote="avgd">' + esc(o.avgText) + '</span><span class="fxnote" id="avgd" aria-hidden="true"></span>' +
-      '<p class="lead">작년 합격자 100명 중 70번째 점수(70%컷)와 견줬어요. 안정 ' + fxb("l:good", c.good, 1) + "곳, 적정 " + fxb("l:ok", c.ok) + "곳, 소신 " + fxb("l:try", c["try"]) + "곳이에요.";
+      '<p class="lead">' + (B27 ? "올해 예측선(입시기관 배치참고표 2곳 평균)과 견줬어요. 예측선이 없는 학과는 작년 70%컷과 견줬어요." : "작년 합격자 100명 중 70번째 점수(70%컷)와 견줬어요.") + ' 안정 ' + fxb("l:good", c.good, 1) + "곳, 적정 " + fxb("l:ok", c.ok) + "곳, 소신 " + fxb("l:try", c["try"]) + "곳이에요.";
     if (o.estChips && o.estChips.length) h += " " + EPC.cau("추정") + " 가채점은 추정치예요. " + o.estChips.map(function (x) { return esc(x.label + " " + (x.pctLabel || x.message || "")); }).join(" · ") + ".";
     h += "</p>";
     if (c.disqualified > 0) h += '<p class="lead sel">선택과목 때문에 지원할 수 없는 <b data-fx="disq" data-fx0="1" data-fxv="' + c.disqualified + '">' + cnum(c.disqualified) + "곳</b>은 뺐어요.</p>";
@@ -353,7 +356,7 @@
     var html = "";
     if (!m) {
       html += '<table class="t gb" id="gbt"><caption class="sr">군 × 판정 배치표</caption><thead><tr><th class="rh" scope="col">판정</th>' +
-        ["가", "나", "다"].map(function (g) { return '<th scope="col" style="padding:0"><div class="head2" style="border:0;padding:8px 10px 6px"><span>' + g + '군</span><span>컷</span><span>내 점수 −<br>작년 컷</span></div></th>'; }).join("") + "</tr></thead><tbody>";
+        ["가", "나", "다"].map(function (g) { return '<th scope="col" style="padding:0"><div class="head2" style="border:0;padding:8px 10px 6px"><span>' + g + '군</span><span>컷</span><span>내 점수 −<br>' + CUTN + '</span></div></th>'; }).join("") + "</tr></thead><tbody>";
       vs.forEach(function (v) {
         var V = EPC.V[v];
         html += '<tr class="r-' + v + (v === "ok" ? " edgeline" : "") + '"><th scope="row" class="rh"><span class="vn ' + V.c + '">' + V.l + '</span><span class="ct">' + cntHtml(v, cnt[v]) + '<small>곳</small></span><span class="cr">컷 ' + CRIT[v] + "</span>" + (v === "ok" ? '<span class="edge">여기까지 적정 · ' + edgeHtml(cnt.good + cnt.ok) + "곳</span>" : "") + "</th>";
@@ -425,6 +428,7 @@
     h += "<h3>" + esc(d.u) + " " + esc(d.d) + ' <span class="sub">' + esc(d.gun) + "군 · 입학처 원문</span></h3>";
     h += '<p class="dsum">' + esc(top && top.reason ? String(top.reason).replace(/^추천 이유\s*—\s*/, "") : (r.say || "")) + "</p>";
     h += '<p class="dsum tn">' + chanceNote(r).replace('<span class="m">', "<span>") + "</p>";
+    if (r.base27 && r.cutLast != null) h += '<p class="nt tn sub">올해 예측선 ' + n1(r.cut70) + " · 작년 70%컷 " + n1(r.cutLast) + " (" + (r.cut70 - r.cutLast >= 0 ? "+" : "−") + n1(Math.abs(r.cut70 - r.cutLast)) + ") · 예측선은 입시기관 배치참고표 2곳 평균이에요.</p>";
     h += '<div class="dfig" id="dfig"></div>';
     h += '<table class="t"><caption>입학처 원문 연도별 표</caption><thead><tr><th scope="col">학년도</th><th scope="col" class="r">모집</th><th scope="col" class="r">경쟁률</th><th scope="col" class="r dm">충원</th><th scope="col" class="r">컷</th><th scope="col" class="r">백분위</th><th scope="col" class="dm">출처</th></tr></thead><tbody>';
     if (d.official && d.official.length) {
@@ -492,8 +496,8 @@
   function listTable(items, kind, host) {
     var LIM = SHOWN["L" + kind] || 10, h = "";
     var head = kind === "punk"
-      ? '<th scope="col">군</th><th scope="col">대학 · 모집단위</th><th scope="col" class="r">신호 점수</th><th scope="col" class="r dm">작년 컷</th><th scope="col" class="r">내 점수 − 작년 컷</th><th scope="col" class="dm">판정</th><th scope="col" class="dm">컷 통과 추정</th><th scope="col" class="dm">신호 이유</th>'
-      : '<th scope="col">군</th><th scope="col">대학 · 모집단위</th><th scope="col" class="r dm">작년 컷</th><th scope="col" class="r">내 점수 − 작년 컷</th><th scope="col">판정</th><th scope="col" class="dm">컷 통과 추정</th><th scope="col" class="dm">근거</th>';
+      ? '<th scope="col">군</th><th scope="col">대학 · 모집단위</th><th scope="col" class="r">신호 점수</th><th scope="col" class="r dm">' + CUTN + '</th><th scope="col" class="r">내 점수 − ' + CUTN + '</th><th scope="col" class="dm">판정</th><th scope="col" class="dm">컷 통과 추정</th><th scope="col" class="dm">신호 이유</th>'
+      : '<th scope="col">군</th><th scope="col">대학 · 모집단위</th><th scope="col" class="r dm">' + CUTN + '</th><th scope="col" class="r">내 점수 − ' + CUTN + '</th><th scope="col">판정</th><th scope="col" class="dm">컷 통과 추정</th><th scope="col" class="dm">근거</th>';
     h += '<table class="t"><caption class="sr">' + (kind === "punk" ? "펑크 신호" : "로또 도전") + "</caption><thead><tr>" + head + "</tr></thead><tbody>";
     items.slice(0, LIM).forEach(function (it) {
       var r = it.row, V = EPC.V[r.verdict] || { l: r.verdictLabel || "—", c: "" };
@@ -529,7 +533,7 @@
     var h = "";
     alt.forEach(function (a, i) {
       var extra = a.kind === "extra";
-      h += '<table class="t" style="margin-top:' + (i ? 22 : 0) + 'px"><caption>' + esc(a.title) + '<span class="sub">' + esc(a.desc || "") + '</span></caption><thead><tr><th scope="col">군</th><th scope="col">대학 · 모집단위</th>' + (extra ? "" : '<th scope="col" class="r">작년 컷</th>') + '<th scope="col" class="r">내 점수 − 작년 컷</th><th scope="col">컷 통과 추정</th></tr></thead><tbody>';
+      h += '<table class="t" style="margin-top:' + (i ? 22 : 0) + 'px"><caption>' + esc(a.title) + '<span class="sub">' + esc(a.desc || "") + '</span></caption><thead><tr><th scope="col">군</th><th scope="col">대학 · 모집단위</th>' + (extra ? "" : '<th scope="col" class="r">' + CUTN + '</th>') + '<th scope="col" class="r">내 점수 − ' + CUTN + '</th><th scope="col">컷 통과 추정</th></tr></thead><tbody>';
       if (extra) ["가", "나", "다"].forEach(function (g) {
         ((a.byGun || {})[g] || []).forEach(function (pk) {
           if (!pk.row) return; var cx = EP.chance.jungsiRow(pk.row, OUT);
@@ -559,7 +563,7 @@
   function drawFind() {
     var host = $("find-t"); if (!host) return;
     if (!FIND) FIND = (!T.fq && !T.funi && T.fsort === "diff") ? OUT.rows : EP.jungsi.run(inputObj(T.fq, T.funi, T.fsort)).rows;
-    var rows = FIND || [], h = '<table class="t"><caption class="sr">전체에서 찾기</caption><thead><tr><th scope="col">군</th><th scope="col">대학 · 모집단위</th><th scope="col">판정</th><th scope="col" class="r dm">작년 컷</th><th scope="col" class="r">내 점수 − 작년 컷</th></tr></thead><tbody>';
+    var rows = FIND || [], h = '<table class="t"><caption class="sr">전체에서 찾기</caption><thead><tr><th scope="col">군</th><th scope="col">대학 · 모집단위</th><th scope="col">판정</th><th scope="col" class="r dm">' + CUTN + '</th><th scope="col" class="r">내 점수 − ' + CUTN + '</th></tr></thead><tbody>';
     rows.slice(0, T.flim).forEach(function (r) {
       var V = EPC.V[r.verdict] || { l: r.statusLabel || r.verdictLabel || "—", c: "" };
       h += '<tr class="click" tabindex="0" data-id="' + r.id + '"><td>' + esc(r.gun) + "</td><td><b>" + esc(r.u) + "</b> " + esc(r.d) + '</td><td><span class="' + (r.verdict ? "vw " : "vx ") + V.c + '">' + esc(V.l) + '</span></td><td class="r dm">' + n1(r.cut70) + '</td><td class="r">' + (r.verdict ? EPC.df(r.effDiff, 1, V.c) : "—") + "</td></tr>";
@@ -578,16 +582,17 @@
   }
   function renderBasis(b) {
     var bd = EP.chance.params.jungsi.bands, mp = CHM.mapping;
-    b.innerHTML = '<p class="crit" style="border-top:0;padding-top:0">내 점수 − 작년 컷이 +0.5 이상 안정 · −1 이상 적정 · −3 이상 소신 · −4 이상 도전 · −7 이상 로또예요. 그 아래는 판정하지 않아요.</p>' +
+    b.innerHTML = '<p class="crit" style="border-top:0;padding-top:0">내 점수 − ' + CUTN + '이 +0.5 이상 안정 · −1 이상 적정 · −3 이상 소신 · −4 이상 도전 · −7 이상 로또예요. 그 아래는 판정하지 않아요.</p>' +
       ((OUT.warnings || []).length ? '<ul class="warnl">' + OUT.warnings.map(function (w) { return '<li class="note">' + esc(EPC.cleanWarn(w)) + "</li>"; }).join("") + "</ul>" : "") +
-      '<p class="fine" style="margin:0 0 4px">컷 통과 추정은 작년 컷 ' + bd[1].min + "~" + bd[0].min + '일 때 기준이에요. 작년 컷 ' + bd[1].min + ' 미만은 컷이 해마다 크게 움직여 "범위 넓음"으로만 보여 줘요.</p><ul class="crit2">' +
+      (B27 ? '<p class="fine" style="margin:0 0 4px">기준선은 올해 예측선이에요. 2027 수능 실채점 기준 입시기관 배치참고표 2곳의 학과별 지원선(국어·수학·탐구 백분위)을 평균백분위로 바꿔 평균했어요. 짝을 찾지 못한 학과와 농어촌전형은 작년 70%컷을 써요. 학과를 누르면 작년 70%컷도 함께 볼 수 있어요.</p>' : '') +
+      '<p class="fine" style="margin:0 0 4px">컷 통과 추정은 ' + CUTN + ' ' + bd[1].min + "~" + bd[0].min + '일 때 기준이에요. ' + CUTN + ' ' + bd[1].min + ' 미만은 컷이 해마다 크게 움직여 "범위 넓음"으로만 보여 줘요.</p><ul class="crit2">' +
       mp.map(function (m) { return '<li><span class="vw ' + EPC.V[m.verdict].c + '">' + esc(m.label) + "</span><span>" + esc(m.text) + "</span></li>"; }).join("") + '</ul><p class="fine">' + esc(CHM.notes.cut70) + '</p><p class="lbl" style="margin-top:12px">이 도구에 들어간 자료</p><ul class="fine" style="margin:4px 0 0;padding-left:1.1em">' + (meta.sources || []).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>";
   }
 
   function rkRefresh() { var d = $("fd-rk"); if (d && d.open) renderRk($("fb-rk")); }
 
   /* ---------------- 내 점수 선에 걸친 학과: 학교별 범위 막대 (12-08) ----------------
-     막대 = 올해 70%컷이 들어올 범위(10번 중 8번). 컷 통과 추정과 같은 모형(ep-chance, 작년 컷이 해마다 움직인 폭)이다.
+     막대 = 올해 70%컷이 들어올 범위(10번 중 8번). 컷 통과 추정과 같은 모형(ep-chance, 기준선 r.cut70 가운데 · 컷이 해마다 움직인 폭)이다. 12-16부터 기준선은 올해 예측선(없으면 작년 70%컷).
      내 점수가 막대 안에 들어 있는 학과만 싣는다. 막대에서 내 점수 왼쪽(초록)은 컷이 내 점수보다 낮게 나오는 쪽, 오른쪽(빨강)은 높게 나오는 쪽.
      학교 순서 = 그 학교 모든 모집단위 작년 70%컷의 가운데값이 높은 순. 영어·가산으로 내 점수가 학과마다 다르면 그만큼 옮겨 그린다. */
   var SP = { gun: "전체", lim: 10, open: null, msg: null, ex: {} }, QC = {}, SLV = null, SLK = null, STEP = 10, CAP = 8;
@@ -663,7 +668,7 @@
     h += '<p class="sp-sum"><b data-fx="sp:n" data-fxv="' + all.length + '">' + cnum(all.length) + "곳</b>(학교 " + cnum(nU) + "곳)이에요" + (T.track !== "전체" ? " · 계열 " + esc(T.track) : "") + ". 올해 70%컷이 들어올 범위가 내 점수에 걸쳐 있어서, 붙을 수도 떨어질 수도 있는 곳이에요. 막대를 누르면 지망과 바꿀 수 있어요.</p></div>";
     h += '<div class="sp-ctl">' + EPC.tabsHtml("군 고르기", [["전체", "전체", cnt["전체"]], ["가", "가군", cnt["가"]], ["나", "나군", cnt["나"]], ["다", "다군", cnt["다"]]], SP.gun, "sm") +
       '<label class="sp-jump">학교로 가기<select class="fld" id="sp-jump"><option value="">' + cnum(groups.length) + "개 학교</option>" + groups.map(function (gr, i) { return '<option value="' + i + '">' + esc(gr.u) + " · " + gr.items.length + "</option>"; }).join("") + "</select></label></div>";
-    h += '<p class="sp-leg"><span class="lg"><i class="lb"></i>올해 70%컷이 들어올 범위(10번 중 8번)</span><span class="lg"><i class="ld"></i>작년 70%컷</span><span class="lg"><i class="lo"></i>작년 50%컷</span><span class="lg"><i class="lm"></i>내 점수</span><span>초록은 컷이 내 점수 아래로 오는 쪽, 빨강은 위로 가는 쪽이에요.</span></p>';
+    h += '<p class="sp-leg"><span class="lg"><i class="lb"></i>올해 70%컷이 들어올 범위(10번 중 8번)</span><span class="lg"><i class="ld"></i>' + (B27 ? "기준선(올해 예측선)" : "작년 70%컷") + '</span><span class="lg"><i class="lo"></i>작년 50%컷</span><span class="lg"><i class="lm"></i>내 점수</span><span>초록은 컷이 내 점수 아래로 오는 쪽, 빨강은 위로 가는 쪽이에요.</span></p>';
     h += '<div class="sp-axis" aria-hidden="true"><span class="c-g">군</span><span class="c-d">학과</span><span class="c-b">' +
       ticks.map(function (v) { return Math.abs(v - my0) < step * 0.55 ? "" : '<span class="tk" style="left:' + pc(X(v)) + '">' + v + "</span>"; }).join("") +
       '<span class="me" style="left:' + pc(mx) + '">내 점수 ' + esc(OUT.avgText) + '</span></span><span class="c-r">컷 범위</span><span class="c-p">판정 · 컷 통과 추정</span></div>';
@@ -679,7 +684,7 @@
         var Lc = Math.max(0, L), Rc = Math.min(100, Rr);
         sp1 = Math.max(0, Math.min(100, (mx - Lc) / (Rc - Lc) * 100));
         var p50 = r.cut50 != null && r.cut50 >= r.cut70 && X(r.cut50 - o) <= 100 ? '<i class="p50" style="left:' + pc(X(r.cut50 - o)) + '"></i>' : "";
-        var lab = r.gun + "군 " + r.u + " " + r.d + ". 올해 컷 범위 " + n1(x.lo) + "~" + n1(x.hi) + ", 작년 70%컷 " + n1(r.cut70) + ". " + V.l + ", 컷 통과 추정 " + CH.text(x.ch) + "." + (pk ? " 지금 " + r.gun + "군 지망." : "");
+        var lab = r.gun + "군 " + r.u + " " + r.d + ". 올해 컷 범위 " + n1(x.lo) + "~" + n1(x.hi) + ", " + (r.cutLabel || "작년 70%컷") + " " + n1(r.cut70) + (r.base27 && r.cutLast != null ? ", 작년 70%컷 " + n1(r.cutLast) : "") + ". " + V.l + ", 컷 통과 추정 " + CH.text(x.ch) + "." + (pk ? " 지금 " + r.gun + "군 지망." : "");
         h += '<li class="sp-li' + (pk ? " pk" : "") + (open ? " open" : "") + '"><button type="button" class="sp-row" data-id="' + esc(r.id) + '" aria-expanded="' + open + '" aria-label="' + esc(lab) + '">' +
           '<span class="c-g">' + r.gun + '</span><span class="c-d">' + esc(r.d) + (pk ? '<em class="pkt">' + r.gun + "군 지망</em>" : "") + "</span>" +
           '<span class="c-b"><span class="bar' + (L < 0 ? " cl" : "") + (Rr > 100 ? " cr" : "") + '" style="left:' + pc(Lc) + ";width:" + (Rc - Lc).toFixed(2) + "%;--sp:" + sp1.toFixed(1) + '%"></span>' +
@@ -693,7 +698,7 @@
     });
     h += "</ol></div>";
     if (groups.length > SP.lim) h += '<div class="sp-more"><button type="button" class="lnk" id="sp-more">다음 학교 ' + Math.min(STEP, groups.length - SP.lim) + "곳 보기 · 남은 학교 " + cnum(groups.length - SP.lim) + "곳</button></div>";
-    h += '<p class="sp-foot">막대는 작년 70%컷이 해마다 움직인 폭으로 잡은 범위예요(컷 통과 추정과 같은 방법). 학교 순서는 그 학교 모든 학과의 작년 70%컷 가운데값이 높은 순이에요. 영어·가산점 때문에 내 점수가 학과마다 조금씩 달라지는 곳은 그만큼 막대를 옮겨 그렸어요.' +
+    h += '<p class="sp-foot">' + (B27 ? "막대는 기준선(올해 예측선)을 가운데에 두고, 70%컷이 해마다 움직인 폭으로 잡은 범위예요(컷 통과 추정과 같은 방법). 학교 순서는 그 학교 모든 학과의 기준선 가운데값이 높은 순이에요." : "막대는 작년 70%컷이 해마다 움직인 폭으로 잡은 범위예요(컷 통과 추정과 같은 방법). 학교 순서는 그 학교 모든 학과의 작년 70%컷 가운데값이 높은 순이에요.") + ' 영어·가산점 때문에 내 점수가 학과마다 조금씩 달라지는 곳은 그만큼 막대를 옮겨 그렸어요.' +
       (hh ? " 가채점이라 내 점수도 띠(±" + n1(hh) + ")로 그렸어요." : "") + (all.skip ? " 실기·농어촌·과목 보류처럼 추정을 내지 않는 곳은 뺐어요." : "") + " 합격을 보장하지 않아요.</p>";
     sec.innerHTML = h; sec.hidden = false;
     EPC.tablist(sec.querySelector('[role="tablist"]'), function (k) { if (k === SP.gun) return; SP.gun = k; SP.lim = STEP; SP.ex = {}; SP.open = null; SP.msg = null; renderSpan(); var tb = sec.querySelector('[role="tab"][aria-selected="true"]'); if (tb) tb.focus(); });
