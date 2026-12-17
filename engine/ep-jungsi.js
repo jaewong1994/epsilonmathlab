@@ -1,8 +1,9 @@
 /* ep-jungsi.js — EP.jungsi (2027 정시 지원 조합 계산 엔진)
  * 원본: 「2027 정시 지원 조합」 index.html (정시좌표 데이터·로직 사용 허락). 아래 "원본 N행" 표시 구간은 원본 코드를 한 글자도 바꾸지 않고 옮겼다.
  * 바꾼 것은 오직 (1) 화면 입력 칸($("inKor") 등)을 같은 이름의 가짜 칸으로 대체한 것, (2) 렌더 함수가 DOM에 쓰던 결과를 데이터로 꺼내는 글루 코드.
- * 필요한 데이터 스크립트(먼저 불러올 것): jungsi-data.js, jungsi-data-ext.js, (선택) jungsi-base2027.js, jungsi-official.js, jungsi-ratio2027.js, jungsi-susi-links.js
+ * 필요한 데이터 스크립트(먼저 불러올 것): jungsi-data.js, jungsi-data-ext.js, (선택) jungsi-base2027.js, (선택) score2027-data.js, jungsi-official.js, jungsi-ratio2027.js, jungsi-susi-links.js
  * jungsi-base2027.js(올해 예측선)를 불러오면 판정 기준선이 올해 예측선으로 바뀐다. 없으면 원본과 똑같이 작년 70%컷으로 판정한다(tools/base2027_patch.js).
+ * score2027-data.js(2027 수능 확정 성적 변환)를 불러오면 원점수 방식이 확정 도수분포로 백분위를 찾고, 성적표 방식은 grades 로 등급합 최저를 본다. 없으면 원래 가채점 변환(tools/score2027_patch.js).
  * 자동 생성 파일이다(생성기는 작업 폴더). 직접 고치지 말고 ENGINE.md를 볼 것.
  */
 (function(){
@@ -18,6 +19,23 @@ function CW(r){ return (r&&r.b27)? "올해 예측선" : "작년 70%컷"; }
 function CWs(r){ return (r&&r.b27)? "올해 예측선" : "작년 컷"; }
 function FC(r){ return (r&&r.b27)? fmt(r.p70,1) : fmt(r.p70); }
 function P26(r){ return (r && r.p70_26!==undefined && r.p70_26!==null)? r.p70_26 : (r? r.p70 : undefined); }
+/* ---- 2027 확정 성적 변환(score2027-data.js) 대응 — 파일이 없으면 모두 원래 가채점 변환 그대로 ---- */
+var F27 = (typeof SCORE2027!=="undefined" && !!SCORE2027 && typeof SCORE2027.fromRaw==="function");
+function finEst(subj, raw){
+  var f = F27? SCORE2027.fromRaw(subj, raw) : null;
+  if(!f || f.pct===null || f.pct===undefined) return null;
+  var a = SCORE2027.pctOf(subj, f.std-1), b = SCORE2027.pctOf(subj, f.std+1);
+  return { lo:f.pct, hi:f.pct, isRange:false, use:f.pct, dispLo:(a===null? f.pct : a), dispHi:(b===null? f.pct : b), std:f.std, grade:f.grade, fin:true };
+}
+function gradesIn(g){
+  if(!g) return null;
+  var o={}, ok=true;
+  ["kor","math","t1","t2"].forEach(function(k){ var v=Number(g[k]); if(!(v>=1 && v<=9)) ok=false; else o[k]=Math.round(v); });
+  if(!ok) return null;
+  o.tamBest=Math.min(o.t1, o.t2);
+  return o;
+}
+var EST_FIN_WARN = "원점수로 넣은 점수는 추정치입니다. 평가원이 원점수 등급컷을 공개하지 않아 입시기관 추정 원점수 컷으로 표준점수를 잡고, 백분위는 평가원 확정 도수분포에서 찾았습니다. 성적표가 있으면 '성적표' 방식으로 넣어 주세요.";
 
 /* ===== 원본 613~1368행 (상태·결격규칙·영어보정·판정·분야·가채점 변환) ===== */
       var inKor=$("inKor"), inMath=$("inMath"), inT1=$("inT1"), inT2=$("inT2"), inEng=$("inEng");
@@ -38,9 +56,9 @@ function P26(r){ return (r && r.p70_26!==undefined && r.p70_26!==null)? r.p70_26
          warnLangCond = 과탐 응시 시 불요·그 외 제2외 필수(조건부 경고). 농어촌전형 행에는 적용하지 않는다. */
       var REQ = {"가천대학교|의예과":{"math":"calc","tam":"sci2"},"가천대학교|약학과":{"math":"calc","tam":"sci2"},"강원대학교|의예과":{"tam":"sci2"},"강원대학교|약학과":{"tam":"sci2"},"강원대학교|수의학과":{"tam":"sci2"},"경상국립대학교|의예과":{"warnCalc":1},"경상국립대학교|수의예과":{"warnCalc":1},"경상국립대학교|약학과(6년제)":{"warnCalc":1},"동덕여자대학교|약학과":{"math":"calc","tam":"sci2"},"부산대학교|기계공학부":{"tam":"sci1"},"부산대학교|전기전자공학부 전기공학전공":{"tam":"sci1"},"부산대학교|전기전자공학부 전자공학전공":{"tam":"sci1"},"부산대학교|전기전자공학부 반도체공학전공":{"tam":"sci1"},"부산대학교|재료공학부":{"tam":"sci1"},"부산대학교|화공생명공학과":{"tam":"sci1"},"부산대학교|건축공학과":{"tam":"sci1"},"부산대학교|사회기반시스템공학과":{"tam":"sci1"},"부산대학교|조선·해양공학과":{"tam":"sci1"},"부산대학교|항공우주공학과":{"tam":"sci1"},"부산대학교|유기소재시스템공학과":{"tam":"sci1"},"부산대학교|고분자공학과":{"tam":"sci1"},"부산대학교|환경공학과":{"tam":"sci1"},"서울대학교|수리과학부":{"math":"calc","tam":"sci2"},"서울대학교|통계학과":{"math":"calc","tam":"sci2"},"서울대학교|생명과학부":{"math":"calc","tam":"sci2"},"서울대학교|지구환경과학부":{"math":"calc","tam":"sci2"},"서울대학교|건설환경도시공학부":{"math":"calc","tam":"sci2"},"서울대학교|재료공학부":{"math":"calc","tam":"sci2"},"서울대학교|컴퓨터공학부":{"math":"calc","tam":"sci2"},"서울대학교|화학생물공학부":{"math":"calc","tam":"sci2"},"서울대학교|건축학과":{"math":"calc","tam":"sci2"},"서울대학교|산업공학과":{"math":"calc","tam":"sci2"},"서울대학교|원자핵공학과":{"math":"calc","tam":"sci2"},"서울대학교|조선해양공학과":{"math":"calc","tam":"sci2"},"서울대학교|산림과학부":{"math":"calc","tam":"sci2"},"서울대학교|응용생물화학부":{"math":"calc","tam":"sci2"},"서울대학교|스마트시스템과학과":{"math":"calc","tam":"sci2"},"서울대학교|수학교육과":{"math":"calc","tam":"sci2"},"서울대학교|지구과학교육과":{"math":"calc","tam":"sci2"},"서울대학교|수의예과":{"math":"calc","tam":"sci2"},"서울대학교|약학계열(6년제)":{"math":"calc","tam":"sci2"},"서울대학교|첨단융합학부":{"math":"calc","tam":"sci2"},"서울대학교|치의학대학원 치의학과":{"math":"calc","tam":"sci2"},"서울대학교|물리·천문학부(물리학전공)":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|물리·천문학부(천문학전공)":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|화학부":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|기계공학부":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|전기・정보공학부":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|에너지자원공학과":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|항공우주공학과":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|식물생산과학부":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|식품・동물생명공학부":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|조경・지역시스템공학부":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|바이오시스템・소재학부":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|물리교육과":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|화학교육과":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|생물교육과":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|의예과":{"math":"calc","tam":"sci2","tamSubj":1},"서울대학교|인문계열":{"warnLang":1},"서울대학교|경제학부":{"warnLang":1},"서울대학교|정치외교학부":{"warnLang":1},"서울대학교|사회학과":{"warnLang":1},"서울대학교|심리학과":{"warnLang":1},"서울대학교|지리학과":{"warnLang":1},"서울대학교|언론정보학과":{"warnLang":1},"서울대학교|경영대학":{"warnLang":1},"서울대학교|농경제사회학부":{"warnLang":1},"서울대학교|역사학부":{"warnLang":1},"서울대학교|국어교육과":{"warnLang":1},"서울대학교|영어교육과":{"warnLang":1},"서울대학교|사회교육과":{"warnLang":1},"서울대학교|역사교육과":{"warnLang":1},"서울대학교|지리교육과":{"warnLang":1},"서울대학교|윤리교육과":{"warnLang":1},"서울대학교|소비자아동학부(소비자학전공)":{"warnLang":1},"서울대학교|소비자아동학부(아동가족학전공)":{"warnLang":1},"서울대학교|간호대학":{"warnLangCond":1},"서울대학교|식품영양학과":{"warnLangCond":1},"서울대학교|의류학과":{"warnLangCond":1},"성신여자대학교|간호학과(자연)":{"tam":"sci2"},"전남대학교|물리학과":{"math":"calc"},"전남대학교|의학과":{"math":"calc","tam":"sci2"},"전남대학교|인공지능학부":{"tam":"sci2"},"전북대학교|과학교육학부":{"tam":"sci2"},"전북대학교|수학교육과":{"math":"calc"},"전북대학교|의예과":{"math":"calc","tam":"sci2"},"전북대학교|치의예과":{"math":"calc","tam":"sci2"},"전북대학교|수의예과":{"math":"calc","tam":"sci2"},"전북대학교|약학과":{"math":"calc","tam":"sci2"},"제주대학교|물리교육전공":{"tam":"sci2"},"제주대학교|생물교육전공":{"tam":"sci2"},"제주대학교|수학교육과":{"math":"calc"},"제주대학교|의예과":{"math":"calc","tam":"sci2"},"제주대학교|수의예과":{"math":"calc","tam":"sci2"},"제주대학교|약학과":{"math":"calc","tam":"sci2"},"충남대학교|약학과":{"math":"calc","tam":"sci2"},"충남대학교|수의예과":{"math":"calc","tam":"sci2"},"충남대학교|수학과":{"math":"calc"},"충남대학교|정보통계학과":{"math":"calc"},"충남대학교|수학교육과":{"math":"calc","tam":"sci2"},"충남대학교|의예과":{"math":"calc","tam":"sci2"},"충북대학교|토목공학부":{"tam":"sci2"},"충북대학교|기계공학부":{"tam":"sci2"},"충북대학교|화학공학과":{"tam":"sci2"},"충북대학교|신소재공학과":{"tam":"sci2"},"충북대학교|건축공학과":{"tam":"sci2"},"충북대학교|안전공학과":{"tam":"sci2"},"충북대학교|환경공학과":{"tam":"sci2"},"충북대학교|공업화학과":{"tam":"sci2"},"충북대학교|도시공학과":{"tam":"sci2"},"충북대학교|공학자율전공학부":{"tam":"sci2"},"충북대학교|건축학과":{"tam":"sci2"},"충북대학교|수학과":{"math":"calc","tam":"sci2"},"충북대학교|정보통계학과":{"math":"calc","tam":"sci2"},"충북대학교|수학교육과":{"math":"calc","tam":"sci2"},"충북대학교|의예과":{"math":"calc","tam":"sci2"},"경인교육대학교|초등교육과":{"minEng":3},"고려대학교|사이버국방학과":{"cyber":1},"부산대학교|의예과":{"gsum":4},"부산대학교|치의예과":{"gsum":5},"강원대학교|건축학과(5)":{"tam":"sci2"},"강원대학교|건축공학과":{"tam":"sci2"},"강원대학교|토목공학과":{"tam":"sci2"},"강원대학교|환경공학과":{"tam":"sci2"},"강원대학교|기계융합공학부":{"tam":"sci2"},"강원대학교|배터리융합공학과":{"tam":"sci2"},"강원대학교|스마트산업공학과":{"tam":"sci2"},"강원대학교|에너지자원공학과":{"tam":"sci2"},"강원대학교|화공・생물공학부":{"tam":"sci2"},"강원대학교|분자생명과학과":{"tam":"sci2"},"강원대학교|생명건강공학과":{"tam":"sci2"},"강원대학교|생물의소재공학과":{"tam":"sci2"},"강원대학교|의생명시스템과학과":{"tam":"sci2"},"강원대학교|의생명공학과":{"tam":"sci2"},"강원대학교|생명과학과":{"tam":"sci2"},"강원대학교|수학과":{"tam":"sci2"},"강원대학교|화학ㆍ생화학부":{"tam":"sci2"},"강원대학교|지질·지구물리학부":{"tam":"sci2"},"강원대학교|전기전자공학과":{"tam":"sci2"},"강원대학교|전자공학과":{"tam":"sci2"},"강원대학교|컴퓨터공학과":{"tam":"sci2"},"강원대학교|AI융합학과":{"tam":"sci2"},"강원대학교|과학교육학부":{"tam":"sci2"},"강원대학교|수학교육과":{"tam":"sci2"},"부산대학교|수학과":{"tam":"sci1"},"부산대학교|물리학과":{"tam":"sci1"},"부산대학교|화학과":{"tam":"sci1"},"부산대학교|생명과학과":{"tam":"sci1"},"부산대학교|미생물학과":{"tam":"sci1"},"부산대학교|분자생물학과":{"tam":"sci1"},"부산대학교|대기환경과학과":{"tam":"sci1"},"부산대학교|해양학과":{"tam":"sci1"},"부산대학교|지질환경과학과":{"tam":"sci1"},"부산대학교|화학교육과":{"tam":"sci1"},"부산대학교|지구과학교육과":{"tam":"sci1"},"부산대학교|수학교육과":{"tam":"sci1"},"부산대학교|생물교육과":{"tam":"sci1"},"부산대학교|물리교육과":{"tam":"sci1"},"부산대학교|식품영양학과":{"tam":"sci1"},"부산대학교|바이오소재과학과":{"tam":"sci1"},"부산대학교|생명환경화학과":{"tam":"sci1"},"부산대학교|식품공학과":{"tam":"sci1"},"부산대학교|원예생명과학과":{"tam":"sci1"},"부산대학교|정보컴퓨터공학부 컴퓨터공학전공":{"tam":"sci1"},"부산대학교|정보컴퓨터공학부 인공지능전공":{"tam":"sci1"},"부산대학교|정보컴퓨터공학부(디자인테크놀로지전공)":{"tam":"sci1"},"부산대학교|첨단융합학부":{"tam":"sci1"},"부산대학교|응용생명융합학부":{"tam":"sci1"},"부산대학교|의생명융합공학부":{"tam":"sci1"},"전남대학교|수학교육과":{"math":"calc","tam":"sci2"},"전남대학교|화학교육과":{"math":"calc","tam":"sci2"},"전남대학교|생물교육과":{"math":"calc","tam":"sci2"},"전남대학교|지구과학교육과":{"math":"calc","tam":"sci2"},"전남대학교|수의예과":{"math":"calc","tam":"sci2"},"전남대학교|약학부":{"math":"calc","tam":"sci2"},"전남대학교|치의학과":{"math":"calc","tam":"sci2"},"전남대학교|건축학부":{"math":"calc","tam":"sci2"},"전남대학교|환경에너지공학과":{"math":"calc","tam":"sci2"},"전남대학교|기계공학부":{"math":"calc","tam":"sci2"},"전남대학교|전자컴퓨터공학부":{"math":"calc","tam":"sci2"},"전남대학교|고분자융합소재공학부":{"math":"calc","tam":"sci2"},"전남대학교|생물공학과":{"math":"calc","tam":"sci2"},"전남대학교|에너지자원공학과":{"math":"calc","tam":"sci2"},"전남대학교|토목공학과":{"math":"calc","tam":"sci2"},"전남대학교|신소재공학부":{"math":"calc","tam":"sci2"},"전남대학교|화학공학부":{"math":"calc","tam":"sci2"},"전남대학교|전기공학과":{"math":"calc","tam":"sci2"},"전남대학교|미래모빌리티학과":{"math":"calc","tam":"sci2"},"전남대학교|빅데이터융합학과":{"math":"calc","tam":"sci2"},"전남대학교|수학과":{"math":"calc"},"전남대학교|통계학과":{"math":"calc"},"충북대학교|화학과":{"tam":"sci2"},"충북대학교|물리학과":{"tam":"sci2"},"충북대학교|생물학과":{"tam":"sci2"},"충북대학교|생화학과":{"tam":"sci2"},"충북대학교|미생물학과":{"tam":"sci2"},"충북대학교|지구환경과학과":{"tam":"sci2"},"충북대학교|천문우주학과":{"tam":"sci2"},"충북대학교|전기공학부":{"tam":"sci2"},"충북대학교|전자공학과":{"tam":"sci2"},"충북대학교|정보통신공학부":{"tam":"sci2"},"충북대학교|컴퓨터공학과":{"tam":"sci2"},"충북대학교|소프트웨어학부":{"tam":"sci2"},"충북대학교|지능로봇공학과":{"tam":"sci2"},"충북대학교|반도체공학부":{"tam":"sci2"},"충북대학교|전자정보자율전공학부":{"tam":"sci2"},"충북대학교|물리교육과":{"tam":"sci2"},"충북대학교|수의예과":{"tam":"sci2"},"충북대학교|바이오헬스학부":{"tam":"sci2"},"단국대학교|의예과":{"math":"calc","tam":"sci2"},"단국대학교|치의예과":{"math":"calc","tam":"sci2"},"단국대학교|약학과":{"math":"calc","tam":"sci2"}};
       function estGradeMap(){
-        if(state.mode!=="est" || !state.est) return null;
+        if(state.mode!=="est" || !state.est) return state.mode==="pct"? (state.gradesIn||null) : null;
         var g={};
-        state.est.forEach(function(it){ if(it.est) g[it.key]=gradeOfPct(it.est.use); });
+        state.est.forEach(function(it){ if(it.est) g[it.key]=(it.est.grade||gradeOfPct(it.est.use)); });
         if(g.kor===undefined||g.math===undefined||g.t1===undefined||g.t2===undefined) return null;
         g.tamBest=Math.min(g.t1, g.t2);
         return g;
@@ -496,7 +514,7 @@ function P26(r){ return (r && r.p70_26!==undefined && r.p70_26!==null)? r.p70_26
          올해 등급을 올해 분포에서의 누적 위치로 바꿔 작년 분포의 등가 등급으로 환산한 뒤 비교한다.
          올해 분포는 입시기관 예상(종로 1등급 8.0%) 기반 추정치이며, 12/11 평가원 확정 발표 후 교체한다. */
       var ENG_DIST_2026 = [3.11,14.35,26.30,24.53,13.28,8.02,5.64,3.65,1.13];
-      var ENG_DIST_2027 = [8.0,14.5,23.0,22.0,13.0,8.5,5.5,3.5,2.0];
+      var ENG_DIST_2027 = (F27 && SCORE2027.eng)? SCORE2027.eng.slice() : [8.0,14.5,23.0,22.0,13.0,8.5,5.5,3.5,2.0];
       function engMidPts(dist){ var pts=[], acc=0; for(var i=0;i<9;i++){ pts.push(acc + dist[i]/2); acc += dist[i]; } return pts; }
       function engPosOf(dist, g){ var pts = engMidPts(dist); if(g<=1) return pts[0]; if(g>=9) return pts[8]; var lo=Math.floor(g), f=g-lo; return pts[lo-1] + f*(pts[lo]-pts[lo-1]); }
       function engEqGrade(g27){
@@ -802,8 +820,8 @@ function P26(r){ return (r && r.p70_26!==undefined && r.p70_26!==null)? r.p70_26
         var filled = items.filter(function(it){ return it.raw!==null; }).length;
         state.filledCount = filled;
         items.forEach(function(it){
-          it.est = (it.raw!==null && it.data)? estimatePct(it.data, Math.max(0, Math.min(it.max, it.raw)), it.max) : null;
-          it.wide = it.tam && it.data? subjectWide(it.data) : false;
+          it.est = (F27 && it.raw!==null && it.subj)? finEst(it.subj, Math.max(0, Math.min(it.max, it.raw))) : (it.raw!==null && it.data)? estimatePct(it.data, Math.max(0, Math.min(it.max, it.raw)), it.max) : null;
+          it.wide = (!F27 && it.tam && it.data)? subjectWide(it.data) : false;
         });
         state.tamTop = null;
         if(state.tam1Mode && !state.estDup && items[0].est && items[1].est){
@@ -882,7 +900,7 @@ function P26(r){ return (r && r.p70_26!==undefined && r.p70_26!==null)? r.p70_26
               : (state.estMissing && state.estMissing.length)
                 ? "<b>"+state.estMissing.join(" · ")+"</b>의 선택과목을 골라 주세요. 고르지 않은 영역은 계산에서 빼고, 선택한 영역만으로 임시 평균을 표시합니다. 네 영역의 과목과 원점수를 모두 채우면 추정 판정이 시작됩니다."
                 : cnt===0
-                  ? "국어·수학·탐구 2과목의 원점수를 모두 입력하면, 기관 예상 등급컷으로 추정한 백분위가 계산되고 학과별 추정 판정이 표시됩니다."
+                  ? (F27? "국어·수학·탐구 2과목의 원점수를 모두 입력하면, 표준점수와 백분위를 추정하고 학과별 판정을 표시합니다." : "국어·수학·탐구 2과목의 원점수를 모두 입력하면, 기관 예상 등급컷으로 추정한 백분위가 계산되고 학과별 추정 판정이 표시됩니다.")
                   : "아직 <b>"+(4-cnt)+"개 영역</b>의 원점수가 비어 있습니다. 입력한 영역의 추정 백분위와 임시 평균은 위에 표시됩니다. 네 영역을 모두 입력하면 추정 판정이 시작됩니다. (지금은 작년 컷만 표시됩니다)";
             return;
           }
@@ -893,7 +911,7 @@ function P26(r){ return (r && r.p70_26!==undefined && r.p70_26!==null)? r.p70_26
           if(state.tam1Mode) parts += (parts? " · " : "") + "탐구 상위 1과목 추정 <b>"+state.tamTop+"</b>";
           d.innerHTML = parts
             + (state.eng? " · 영어 <b>"+state.eng+"등급</b>" : "")
-            + "<br>추정 평균백분위 "+state.avg.toFixed(1)+"은 <b>가채점 추정치</b>입니다. 범위 추정은 판정에 보수값(하한)을 썼고, 아래 학과 카드는 "+(B27?"올해 예측선(없는 학과는 작년 70%컷)":"작년 70%컷")+"과의 차이로 판정합니다."
+            + "<br>추정 평균백분위 "+state.avg.toFixed(1)+(F27? "은 원점수로 추정한 값입니다(원점수 등급컷은 입시기관 추정, 백분위는 평가원 확정 도수분포). 아래 학과 카드는 " : "은 <b>가채점 추정치</b>입니다. 범위 추정은 판정에 보수값(하한)을 썼고, 아래 학과 카드는 ")+(B27?"올해 예측선(없는 학과는 작년 70%컷)":"작년 70%컷")+"과의 차이로 판정합니다."
             + (state.eng===null? "<br><b>영어 등급이 비어 있어</b> 영어 보정과 영어 등급이 걸린 응시 자격은 임시 판정입니다. 영어 등급을 넣으면 확정됩니다." : "");
           return;
         }
@@ -905,7 +923,7 @@ function P26(r){ return (r && r.p70_26!==undefined && r.p70_26!==null)? r.p70_26
         }
         if(state.pctSuspect && !state.pctConfirmed && state.avg===null){
           n.textContent="—";
-          d.innerHTML="입력한 숫자가 백분위치고는 낮아 <b>원점수</b>일 수 있습니다. 원점수를 넣으신 거라면 위쪽 '가채점 · 원점수 입력'으로 바꿔 주세요.";
+          d.innerHTML="입력한 숫자가 백분위치고는 낮아 <b>원점수</b>일 수 있습니다. 원점수를 넣으신 거라면 위쪽 '"+(F27?"원점수":"가채점 · 원점수 입력")+"'으로 바꿔 주세요.";
           return;
         }
         if(state.avg===null){
@@ -997,7 +1015,7 @@ function P26(r){ return (r && r.p70_26!==undefined && r.p70_26!==null)? r.p70_26
         var i = engAdjInfo(r);
         if(!i) return "";
         if(i.na) return state.eng>=2? '<div class="engline">영어 <b>'+state.eng+'등급</b> — 이 모집단위는 영어 반영 방식을 고정 환산할 수 없어 이 판정에 영어를 반영하지 못했습니다.</div>' : "";
-        if(i.adj<=-0.05) return '<div class="engline">영어 <b>'+state.eng+'등급</b> — '+(i.hasEng? '작년 합격생 평균 영어 '+fmt(i.base,1)+'등급과 비교해 ' : '작년 학생 영어 등급 공시가 없어 1등급 기준으로 비교해 ')+r.u+'의 '+i.m+' 방식을 평균백분위로 환산한 값으로 판정에 <b>'+fmtDiff(i.adj)+'점</b> 반영했습니다. 올해 영어가 쉬워(1등급 예상 약 8%, 작년 3.11%) 올해 등급은 작년 분포에서의 위치로 환산해 비교했습니다. (근사 환산이라 실제 환산점수와는 차이가 있을 수 있습니다)</div>';
+        if(i.adj<=-0.05) return '<div class="engline">영어 <b>'+state.eng+'등급</b> — '+(i.hasEng? '작년 합격생 평균 영어 '+fmt(i.base,1)+'등급과 비교해 ' : '작년 학생 영어 등급 공시가 없어 1등급 기준으로 비교해 ')+r.u+'의 '+i.m+' 방식을 평균백분위로 환산한 값으로 판정에 <b>'+fmtDiff(i.adj)+'점</b> 반영했습니다. '+(F27? "올해 영어 1등급 비율은 "+SCORE2027.eng[0]+"%(평가원 확정, 작년 3.11%)라 올해 등급은 작년 분포에서의 위치로 환산해 비교했습니다." : "올해 영어가 쉬워(1등급 예상 약 8%, 작년 3.11%) 올해 등급은 작년 분포에서의 위치로 환산해 비교했습니다.")+' (근사 환산이라 실제 환산점수와는 차이가 있을 수 있습니다)</div>';
         if(state.eng>=2) return '<div class="engline">영어 <b>'+state.eng+'등급</b> — '+(i.hasEng? '작년 합격생 평균 영어 '+fmt(i.base,1)+'등급과 비교하면 ' : '')+r.u+'의 '+i.m+' 방식을 환산한 조정값 <b>'+fmtDiff(i.adj)+'점</b>이 위 판정 차이에 이미 들어 있습니다.</div>';
         return "";
       }
@@ -1387,6 +1405,7 @@ function renderEstResults(items, filled){
       c.gradeLabel = "추정 "+(it.est.isRange && gradeOfPct(it.est.dispHi)!==gradeOfPct(it.est.dispLo)? gradeOfPct(it.est.dispHi)+"~"+gradeOfPct(it.est.dispLo) : gradeOfPct(it.est.use))+"등급";
       if(it.est.isRange) c.flags.push("기관 간 편차 — 판정은 하한 "+it.est.use+" 사용");
       if(it.wide) c.flags.push("추정 폭이 큼 — 1등급 컷만으로 추정");
+      if(it.est.fin){ c.std=it.est.std; c.grade=it.est.grade; c.pctLabel="표준점수 "+it.est.std+" · 백분위 "+it.est.use; c.gradeLabel=it.est.grade+"등급"; }
       c.messages=["원점수 "+it.raw+"점 →", c.pctLabel, c.gradeLabel].concat(c.flags);
     } else { c.status="no-data"; }
     c.message = c.messages.join(" ");
@@ -1420,6 +1439,7 @@ function prepare(inp){
   state.hidePractical = !!inp.hidePractical;
   state.punkNear = inp.punkNear!==false;
   state.punkSort = inp.punkSort || "sig";
+  state.gradesIn = gradesIn(inp.grades);
 
   /* 성적표·백분위 칸 (입력 이벤트가 하던 0~100 보정을 그대로) */
   var pctKeys = [["inKor","kor"],["inMath","math"],["inT1","t1"],["inT2","t2"]];
@@ -1459,9 +1479,9 @@ function summaryOut(){
 
 function warningsOut(hasTop){
   var w=[];
-  if(state.mode==="est") w.push($("estBanner").textContent || "가채점 추정치입니다. 기관 예상 등급컷 기준이라 12/11 확정 성적과 다를 수 있습니다.");
+  if(state.mode==="est") w.push(F27? EST_FIN_WARN : ($("estBanner").textContent || "가채점 추정치입니다. 기관 예상 등급컷 기준이라 12/11 확정 성적과 다를 수 있습니다."));
   if(state.mode==="pct"){
-    if(state.pctSuspect && !state.pctConfirmed) w.push("입력한 숫자가 백분위치고는 낮아 원점수일 수 있어 확인이 필요합니다. 판정은 입력한 숫자 그대로 계산하고 있습니다.\n원점수를 넣으신 거라면 위쪽 '가채점 · 원점수 입력'으로 바꿔 주세요.");
+    if(state.pctSuspect && !state.pctConfirmed) w.push("입력한 숫자가 백분위치고는 낮아 원점수일 수 있어 확인이 필요합니다. 판정은 입력한 숫자 그대로 계산하고 있습니다.\n원점수를 넣으신 거라면 위쪽 '"+(F27?"원점수":"가채점 · 원점수 입력")+"'으로 바꿔 주세요.");
     if(state.pctClamped) w.push("백분위는 0~100 사이 값이라, 범위를 벗어난 입력은 0 또는 100으로 맞춰 계산했습니다.");
   } else {
     var lbls=Object.keys(state.clampFields||{}).map(function(k){ return state.clampFields[k]; });
@@ -1975,7 +1995,7 @@ var META = (function(){
     "대학 추가 · ‘어디가’ 대학별 「전형평가기준 및 결과공개」에서 직접 옮긴 "+counts.extraUniversities+"개 대학"+(counts.extraCampuses? " + 기존 대학의 다른 캠퍼스 "+counts.extraCampuses+"곳 ·" : "")+" "+fmtK(counts.extraUnits)+"개 모집단위 (2026-11-28 추가 · 2027 응시자격·반영비율은 아직 대조 전)",
     "여러 해 입결 · 각 대학 입학처 원문 정시 입시결과 "+counts.officialUniversities+"개 대학 "+counts.officialYears+"학년도 (3개년 이상 "+counts.official3yUniversities+"개 대학) (연도별 안정·적정 판정, 상위80%·평균 자료는 경고 표시)",
     "2027 반영비율 · 각 대학 2027학년도 정시모집요강 "+counts.ratioUniversities+"개 대학 (계열별 국·수·영·탐 비율, 영어 방식, 가산점)",
-    "가채점 변환 · 7개 기관 예상 등급컷 (2026-11-19~20)",
+    (F27? "성적 변환 · 한국교육과정평가원 2027학년도 수능 채점 결과(2026-12-10) 표준점수 도수분포·등급 구분 표준점수·영어 등급 비율 · 원점수→표준점수는 입시기관 추정 원점수 등급컷" : "가채점 변환 · 7개 기관 예상 등급컷 (2026-11-19~20)"),
     "수시 참고 · 입시결과 원문 링크 "+counts.susiLinkUniversities+"개 대학 · 학생부교과 입결 26개 대학"
   ]);
   return {
@@ -1984,11 +2004,12 @@ var META = (function(){
     sources: sources,
     sourceFooter: "출처 · 한국대학교육협의회 대입정보포털 ‘어디가’ 공시 2026학년도 정시 전형결과(최종등록자 기준), 2025학년도 공시(전년 대조용 — 서강대는 서강대 입학처 2025 입시결과 원문으로 정정, 그 밖의 대학은 원문 대조 전까지 컷 변화 신호를 표시하지 않음 — 단, 경상국립대·성신여대는 원문 대조를 마쳐 급등 표시 중) · 가채점 변환은 메가스터디·EBSi·종로학원·유웨이·이투스·대성마이맥·진학사 예상 등급컷(2026-11-19~20 발표분, 전부 예상치) 기준",
     disclaimer: "이 페이지는 "+(B27?"작년 공시 데이터와 올해 입시기관 배치참고표 평균을":"작년 공시 데이터를")+" 바탕으로 한 참고용 대조 도구입니다. 합격 가능성을 확정하거나 보장하지 않으며, 최종 지원 결정은 각 대학 2027학년도 모집요강과 공식 발표를 기준으로 하시기 바랍니다.",
-    privacyNotes: ["※ 판정은 "+(B27?"올해 예측선(2027 수능 실채점 배치참고표 2곳 평균 · 짝이 없는 학과는 작년 최종등록자 70%컷)":"작년(2026학년도) 최종등록자 70%컷")+"과의 단순 비교로 만든 참고용입니다. 대학별 반영비율·과학탐구 가산점은 반영되지 않았고, 영어는 각 대학 요강·입학처 공지의 등급표(감점·비율·반영점수·변환표준점수)를 평균백분위로 근사 환산하되, 작년 합격생 평균 영어 등급과 비교한 상대 보정으로 반영했습니다. 올해 영어가 쉬워(1등급 비율 예상 약 8%, 작년 3.11%) 올해 등급은 작년 등급 분포에서의 위치로 환산해 비교했으며, 올해 분포는 입시기관 예상 기준이라 12월 11일 평가원 확정 발표 후 교체할 예정입니다. 응시 자격(결격) 조건이 있는 모집단위는 입력한 선택과목·탐구 구성·등급으로 판정해, 결격이 확정되면 결과에서 제외하고 판정이 어려운 경우에는 경고로 표시했습니다. 가채점 변환은 추정치입니다. 실제 성적 발표 후 각 대학 모집요강과 백분위로 다시 확인하세요.","입력한 점수는 이 기기 안에서만 계산되며 서버로 전송되지 않습니다. 편의를 위해 입력값은 이 기기(브라우저)에만 자동 저장됩니다."],
+    privacyNotes: ["※ 판정은 "+(B27?"올해 예측선(2027 수능 실채점 배치참고표 2곳 평균 · 짝이 없는 학과는 작년 최종등록자 70%컷)":"작년(2026학년도) 최종등록자 70%컷")+"과의 단순 비교로 만든 참고용입니다. 대학별 반영비율·과학탐구 가산점은 반영되지 않았고, 영어는 각 대학 요강·입학처 공지의 등급표(감점·비율·반영점수·변환표준점수)를 평균백분위로 근사 환산하되, 작년 합격생 평균 영어 등급과 비교한 상대 보정으로 반영했습니다. "+(F27? "올해 영어 1등급 비율은 "+SCORE2027.eng[0]+"%(평가원 확정, 작년 3.11%)라 올해 등급은 작년 등급 분포에서의 위치로 환산해 비교했습니다." : "올해 영어가 쉬워(1등급 비율 예상 약 8%, 작년 3.11%) 올해 등급은 작년 등급 분포에서의 위치로 환산해 비교했으며, 올해 분포는 입시기관 예상 기준이라 12월 11일 평가원 확정 발표 후 교체할 예정입니다.")+" 응시 자격(결격) 조건이 있는 모집단위는 입력한 선택과목·탐구 구성·등급으로 판정해, 결격이 확정되면 결과에서 제외하고 판정이 어려운 경우에는 경고로 표시했습니다. "+(F27? "원점수 방식은 추정치입니다(원점수 등급컷은 평가원 비공개). 지원 전 각 대학 모집요강과 성적표 점수로 다시 확인하세요." : "가채점 변환은 추정치입니다. 실제 성적 발표 후 각 대학 모집요강과 백분위로 다시 확인하세요.")+"","입력한 점수는 이 기기 안에서만 계산되며 서버로 전송되지 않습니다. 편의를 위해 입력값은 이 기기(브라우저)에만 자동 저장됩니다."],
     credit: "데이터 정리와 판정 로직은 정시좌표(빡쌤수학, pparkssammath.vercel.app)에서 사용 허락을 받아 가져왔습니다.",
     creditShort: "데이터 정리와 판정 로직은 정시좌표(빡쌤수학)에서 사용 허락을 받아 가져왔습니다.",
     bands: [ {k:"good",label:"안정",min:0.5}, {k:"ok",label:"적정",min:-1}, {k:"try",label:"소신",min:-3}, {k:"hard",label:"도전",min:-4}, {k:"lotto",label:"로또",min:-7} ],
     bandNote: (B27?"기준선":"70%컷")+" 대비 +0.5 이상 안정 · −1 이상 적정 · −3 이상 소신 · −4 이상 도전 · −7 이상 로또 (−7 미만은 판정 범위 밖)",
+    score2027: F27? { made:SCORE2027.meta.made, source:SCORE2027.meta.source } : null,
     base2027: B27? { made:BASE2027.meta.made, applied:(BASE2027.meta.appliedLive||BASE2027.meta.applied), oneSource:BASE2027.meta.one } : null,
     dataYear: 2026, targetYear: 2027
   };

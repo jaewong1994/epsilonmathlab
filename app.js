@@ -40,7 +40,7 @@
   /* 입력 기억 — 처음은 빈 값. entered: 도구마다 false | 'example' | true */
   var KEY = "ep_v3_inputs";
   EPC.DEF = {
-    jungsi: { mode: "pct", track: "gen", gender: null, field: null, tam1: false, pct: { kor: "", math: "", t1: "", t2: "" }, eng: "",
+    jungsi: { mode: "pct", track: "gen", gender: null, field: null, tam1: false, pct: { kor: "", math: "", t1: "", t2: "" }, std: { kor: "", math: "", t1: "", t2: "" }, eng: "",
       est: { korSubj: "", korRaw: "", mathSubj: "", mathRaw: "", t1Subj: "", t1Raw: "", t2Subj: "", t2Raw: "" } },
     susiGrade: "", susiCat: "인문교과",
     minimum: { kor: "", math: "", eng: "", t1: "", t2: "", track: "all" },
@@ -89,6 +89,7 @@
 
   /* 공지(자리 채움) */
   EPC.NOTICES = [
+    { d: "2026.12.17", c: "자료", t: "정시 계산을 2027 수능 확정 성적 기준으로 바꿨어요", s: "성적표의 표준점수를 넣으면 평가원 확정 자료로 백분위와 등급을 찾아요. 원점수로 넣어도 확정 백분위표로 계산해요. 원점수 등급컷은 평가원이 공개하지 않아 추정이에요." },
     { d: "2026.12.02", c: "공지", t: "2027학년도 정시 지원 조합 도구를 열었어요", s: "가·나·다군 조합을 작년 최종등록자 70%컷과 견줘 보여 줘요. 백분위나 가채점 원점수를 넣으면 바로 계산해요. 결과는 참고 자료예요." },
     { d: "2026.11.28", c: "자료", t: "6월·9월 모의평가 등급컷을 올렸어요", s: "6월은 확정 컷, 9월은 가채점 기준 추정 컷이에요. 선택과목을 나란히 놓은 한 장 표로 볼 수 있어요." },
     { d: "2026.11.24", c: "자료", t: "수시라인 3개년 자료 보는 법", s: "전형마다 학과별 3개년 합격 등급을 모았어요. 내 등급을 넣으면 안정·적정·소신·상향으로 나눠 줘요. 9등급제 기준이에요." },
@@ -419,7 +420,7 @@
       return { x: p, y: yy, side: side };
     }
     var gach = (ch.flags || []).indexOf("est") >= 0 && cv.myHi - cv.myLo > 1e-6;
-    var myT = gach ? "가채점 추정 " + fmt(cv.myLo, d) + "~" + fmt(cv.myHi, d) : "내 점수 " + fmt(cv.my, d);
+    var myT = gach ? "원점수 추정 " + fmt(cv.myLo, d) + "~" + fmt(cv.myHi, d) : "내 점수 " + fmt(cv.my, d);
     var cutT = (cv.cutLabel || "작년 컷") + " " + fmt(cv.lastCut, d);
     var myFirst = G.my <= G.cut;
     if (myFirst) { put("bl", myT, gach ? G.myLo : G.my, c.row1, "l"); put("bl bcl", cutT, G.cut, c.row1, "r"); }

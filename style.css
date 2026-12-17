@@ -804,6 +804,11 @@ table.t tr.sel td:first-child{border-left:3px solid var(--ink)}
 .sin .rl.r2{grid-row:2}.sin .rl.r3{grid-row:3}
 .sin .gc{grid-column:7;grid-row:1/4;align-self:stretch;display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 6px 18px;border-left:1px solid var(--hair)}
 .sin .ss.na{color:var(--taupe);font-size:14px;padding-top:8px}
+.sin .sq{grid-row:4;grid-column:var(--c);padding:0 14px 4px;border-left:1px solid var(--hair);align-self:stretch}
+.sin .rl.r4{grid-row:4}
+.sin.sc .gc{grid-row:1/5}
+.sin.sc input.fld::placeholder{font-size:14px;font-weight:400}
+.fine.under-in .scw{display:block;color:var(--warn)}
 .sin .fld{min-height:40px;width:100%;text-align:left}
 .sin input.fld{font-size:20px;font-weight:600;letter-spacing:-.01em}
 .sin select.fld{font-size:15px}
@@ -887,6 +892,10 @@ tr.dtlrow .dtl{margin-top:6px;padding:10px 0 0 4px;border-top:1px solid var(--in
   .sin .an{grid-column:1;grid-row:1;border:0;padding:0;font-size:14px}
   .sin .ss{grid-column:2;grid-row:1;border:0;padding:0}
   .sin .sv{grid-column:3;grid-row:1;border:0;padding:0}
+  .sin.sc .ar{grid-template-columns:3.3em minmax(0,1fr) 4.6em 4.6em}
+  .sin .sq{grid-column:4;grid-row:1;border:0;padding:0}
+  .sin .sq.na{display:none}
+  .sin.sc .ar.en .sv{grid-column:3/5}
   .sin .ss.na{visibility:hidden}
   .sin .rl{display:none}
   .sin .gc{display:block;border:0;padding:8px 0 4px}

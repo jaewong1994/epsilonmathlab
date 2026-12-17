@@ -44,6 +44,7 @@
 <script src="engine/jungsi-official.js"></script>
 <script src="engine/jungsi-ratio2027.js"></script>
 <script src="engine/jungsi-susi-links.js"></script>
+<script src="engine/score2027-data.js"></script>
 <script src="engine/ep-jungsi.js"></script>
 <script src="engine/ep-chance.js"></script>
 <script src="app.js"></script>
@@ -51,6 +52,9 @@
 (function () {
   "use strict";
   var esc = EPC.esc, ST = EPC.load(), S = ST.jungsi;
+  /* 12-17 2027 수능 확정 성적 변환(score2027-data.js): 있으면 성적표 방식에서 표준점수를 받아 백분위·등급을 찾는다 */
+  var SC = (window.SCORE2027 && typeof SCORE2027.pctOf === "function") ? SCORE2027 : null;
+  function stdOf() { if (!S.std) S.std = { kor: "", math: "", t1: "", t2: "" }; return S.std; }
   EPC.mount("jungsi.html");
   var meta = EP.jungsi.meta, subj = EP.jungsi.subjects();
   var T = { q: "", uni: "", sort: "diff", track: "전체", gun: "가", hard: false, fq: "", funi: "", fsort: "diff", flim: 10 };
@@ -84,17 +88,22 @@
     return h + "</select>";
   }
   function condHtml() {
-    var est = S.mode === "est";
+    var est = S.mode === "est", sc = !est && !!SC, sd = stdOf();
     function md(v, l) { return '<label><input type="radio" name="mode" value="' + v + '"' + (S.mode === v ? " checked" : "") + "><span>" + l + "</span></label>"; }
-    var h = '<div class="modes" role="radiogroup" aria-label="방식"><span class="ml">방식</span>' + md("pct", "성적표 백분위") + md("est", "가채점 원점수") + "</div>";
-    h += '<div class="sin"><span class="rl r2">선택과목</span><span class="rl r3">' + (est ? "원점수" : "백분위") + "</span>";
+    var h = '<div class="modes" role="radiogroup" aria-label="방식"><span class="ml">방식</span>' + md("pct", "성적표") + md("est", "원점수") + "</div>";
+    var vl = est ? "원점수" : sc ? "표준점수" : "백분위";
+    h += '<div class="sin' + (sc ? " sc" : "") + '"><span class="rl r2">선택과목</span><span class="rl r3">' + vl + "</span>" + (sc ? '<span class="rl r4">백분위</span>' : "");
     AREAS.forEach(function (a, i) {
-      var id = "f-" + a.k + (est ? "Raw" : ""), v = est ? S.est[a.k + "Raw"] : S.pct[a.k], mx = est ? a.max : 100;
+      var id = "f-" + a.k + (est ? "Raw" : sc ? "Std" : ""), v = est ? S.est[a.k + "Raw"] : sc ? sd[a.k] : S.pct[a.k], mx = est ? a.max : sc ? 200 : 100;
       h += '<div class="ar" style="--c:' + (i + 2) + '"><span class="an">' + a.n + '</span><div class="ss"><label class="sr" for="f-' + a.sk + '">' + a.n + " 선택과목</label>" + subjSelect(a) + "</div>" +
-        '<div class="sv"><label class="sr" for="' + id + '">' + a.n + " " + (est ? "원점수" : "백분위") + '</label><input class="fld" id="' + id + '" type="number" inputmode="decimal" min="0" max="' + mx + '" step="1" placeholder="0~' + mx + '" value="' + esc(v) + '"></div></div>';
+        '<div class="sv"><label class="sr" for="' + id + '">' + a.n + " " + vl + '</label><input class="fld" id="' + id + '" type="number" inputmode="decimal" min="0" max="' + mx + '" step="1" placeholder="' + (sc ? "표준점수" : "0~" + mx) + '" value="' + esc(v) + '"></div>' +
+        (sc ? '<div class="sq"><label class="sr" for="f-' + a.k + '">' + a.n + ' 백분위</label><input class="fld" id="f-' + a.k + '" type="number" inputmode="decimal" min="0" max="100" step="1" placeholder="백분위" value="' + esc(S.pct[a.k]) + '"></div>' : "") + "</div>";
     });
-    h += '<div class="ar" style="--c:6"><span class="an">영어</span><div class="ss na" aria-hidden="true">—</div><div class="sv"><label class="sr" for="f-eng">영어 등급</label><select class="fld' + (EPC.empty(S.eng) ? " empty" : "") + '" id="f-eng">' + optSel("", S.eng, "등급") + subj.eng.map(function (x) { return optSel(x, S.eng, x + "등급"); }).join("") + "</select></div></div>";
+    h += '<div class="ar en" style="--c:6"><span class="an">영어</span><div class="ss na" aria-hidden="true">—</div><div class="sv"><label class="sr" for="f-eng">영어 등급</label><select class="fld' + (EPC.empty(S.eng) ? " empty" : "") + '" id="f-eng">' + optSel("", S.eng, "등급") + subj.eng.map(function (x) { return optSel(x, S.eng, x + "등급"); }).join("") + "</select></div></div>";
+    if (sc) h += '<div class="sq na" style="--c:6" aria-hidden="true"></div>';
     h += '<div class="gc"><button type="button" class="btn" id="go">결과 보기</button></div></div>';
+    if (sc) h += '<p class="fine under-in" id="scnote" aria-live="polite"></p>';
+    if (est && SC) h += '<p class="fine under-in">원점수 → 표준점수는 입시기관이 추정한 원점수 등급컷으로 잡아 실제와 1~3점 어긋날 수 있어요. 백분위·등급은 평가원 확정 자료로 찾아요. 성적표가 있으면 \'성적표\'로 넣어 주세요.</p>';
     if (!est) h += '<p class="fine under-in">국어 선택과목은 판정과 무관해요.</p>';
     h += '<details class="fold more-d" id="more"><summary id="moresum"></summary><dl class="cond">' +
       '<div class="r"><dt><label for="f-track">전형</label></dt><dd><select class="fld" id="f-track">' + subj.tracks.map(function (x) { return optSel(x.value, S.track, x.label); }).join("") + "</select></dd></div>" +
@@ -113,7 +122,39 @@
     var wasOpen = $("more") && $("more").open;
     $("cond").innerHTML = condHtml(); moreSummary();
     if (wasOpen) $("more").open = true;
+    scNote();
     if (focusId && $(focusId)) $(focusId).focus();
+  }
+  /* 성적표 방식: 표준점수 → 백분위·등급(평가원 확정 도수분포·등급 구분 표준점수). 탐구는 과목을 골라야 찾는다 */
+  function scInfo(k) {
+    var a = AREAS.filter(function (x) { return x.k === k; })[0], std = stdOf()[k], subj = a.tam ? S.est[a.sk] : a.n;
+    var r = { std: EPC.empty(std) ? null : Number(std), pctIn: EPC.empty(S.pct[k]) ? null : Number(S.pct[k]), auto: null, grade: null, err: "" };
+    if (!SC || r.std === null) return r;
+    if (a.tam && !subj) { r.err = "nosubj"; return r; }
+    var t = SC.t[SC.areaOf(subj)];
+    r.auto = SC.pctOf(subj, r.std);
+    if (r.auto === null) { r.err = "range"; r.lo = t.min; r.hi = t.max; return r; }
+    r.grade = SC.gradeOf(subj, r.std);
+    if (!SC.has(subj, r.std)) r.err = "gap";
+    return r;
+  }
+  function pctUse(k) { var r = scInfo(k); return r.pctIn !== null ? r.pctIn : r.auto; }
+  function scNote() {
+    var el = $("scnote"); if (!el) return;
+    var parts = [], warn = [];
+    AREAS.forEach(function (a) {
+      var r = scInfo(a.k), pi = $("f-" + a.k);
+      if (pi) pi.placeholder = r.auto !== null ? String(r.auto) : "백분위";
+      if (r.std === null) return;
+      var nm = a.tam ? (S.est[a.sk] ? EPC.vis(S.est[a.sk]) : a.n) : a.n;
+      if (r.err === "nosubj") { warn.push(a.n + ": 과목을 골라야 백분위를 찾을 수 있어요"); return; }
+      if (r.err === "range") { warn.push(nm + " 표준점수 " + r.std + "점: 올해 나올 수 있는 범위(" + r.lo + "~" + r.hi + "점) 밖이에요"); return; }
+      if (r.err === "gap") warn.push(nm + " 표준점수 " + r.std + "점: 올해 성적표에 없는 점수예요. 다시 확인해 주세요");
+      if (r.pctIn !== null && r.pctIn !== r.auto) warn.push(nm + " 표준점수 " + r.std + "점 → 확정 백분위 " + r.auto + " (넣은 값 " + r.pctIn + "). 넣은 백분위로 계산해요");
+      parts.push(nm + " " + r.std + " → 백분위 " + (r.pctIn !== null ? r.pctIn : r.auto) + " · " + r.grade + "등급");
+    });
+    el.innerHTML = (parts.length ? esc(parts.join(" · ")) + "." : "백분위를 비워 두면 표준점수로 평가원 확정 백분위를 찾아 넣어요.") +
+      (warn.length ? '<span class="scw">' + warn.map(esc).join(". ") + ".</span>" : "");
   }
   function readCond(t) {
     var id = t.id || "", k = id.slice(2);
@@ -121,6 +162,7 @@
     if (id.indexOf("f-") !== 0) return false;
     var v = t.type === "checkbox" ? t.checked : t.value;
     if (/^(kor|math|t1|t2)$/.test(k)) S.pct[k] = v === "" ? "" : Number(v);
+    else if (/^(kor|math|t1|t2)Std$/.test(k)) stdOf()[k.slice(0, -3)] = v === "" ? "" : Number(v);
     else if (/Raw$/.test(k)) S.est[k] = v === "" ? "" : Number(v);
     else if (/Subj$/.test(k)) {
       S.est[k] = v;
@@ -138,11 +180,11 @@
   var runSoon = EPC.debounce(function () { run(true); }, 600);
   $("cond").addEventListener("input", function (e) {
     var t = e.target; if (t.tagName !== "INPUT" || t.type !== "number") return;
-    if (readCond(t)) { touch(); runSoon(); }
+    if (readCond(t)) { touch(); scNote(); runSoon(); }
   });
   $("cond").addEventListener("change", function (e) {
     var t = e.target, r = readCond(t); if (!r) return;
-    touch();
+    touch(); scNote();
     if (r === "mode") { drawCond(); var c = document.querySelector('input[name="mode"]:checked'); if (c) c.focus(); }
     run(true);
   });
@@ -166,13 +208,20 @@
     if (S.field) o.fields = [S.field];
     if (!EPC.empty(S.eng)) o.eng = Number(S.eng);
     if (S.mode === "est") { o.est = {}; Object.keys(S.est).forEach(function (k) { var v = S.est[k]; if (EPC.empty(v)) return; o.est[k] = /Raw$/.test(k) ? Number(v) : v; }); }
-    else { o.pct = {}; ["kor", "math", "t1", "t2"].forEach(function (k) { if (!EPC.empty(S.pct[k])) o.pct[k] = Number(S.pct[k]); }); }
+    else {
+      o.pct = {}; ["kor", "math", "t1", "t2"].forEach(function (k) { var v = SC ? pctUse(k) : (EPC.empty(S.pct[k]) ? null : S.pct[k]); if (v !== null && v !== undefined) o.pct[k] = Number(v); });
+      /* 표준점수를 네 칸 다 넣으면 등급이 정해져 등급합 최저도 본다 */
+      if (SC) { var g = {}, gok = true; ["kor", "math", "t1", "t2"].forEach(function (k) { var r = scInfo(k); if (r.grade) g[k] = r.grade; else gok = false; }); if (gok) o.grades = g; }
+    }
     ["mathSubj", "t1Subj", "t2Subj"].forEach(function (k) { if (S.est[k]) o[k] = S.est[k]; });
     return o;
   }
   function missing() {
     var m = [], est = S.mode === "est";
-    [["kor", "국어"], ["math", "수학"], ["t1", "탐구 1"], ["t2", "탐구 2"]].forEach(function (a) { if (EPC.empty(est ? S.est[a[0] + "Raw"] : S.pct[a[0]])) m.push([a[1], "f-" + a[0] + (est ? "Raw" : "")]); });
+    [["kor", "국어"], ["math", "수학"], ["t1", "탐구 1"], ["t2", "탐구 2"]].forEach(function (a) {
+      if (!est && SC) { var r = scInfo(a[0]); if (r.pctIn === null && r.auto === null) m.push(r.err === "nosubj" ? [a[1] + " 과목", "f-" + a[0] + "Subj"] : [a[1] + (r.err === "range" ? " 표준점수" : ""), "f-" + a[0] + "Std"]); return; }
+      if (EPC.empty(est ? S.est[a[0] + "Raw"] : S.pct[a[0]])) m.push([a[1], "f-" + a[0] + (est ? "Raw" : "")]);
+    });
     if (EPC.empty(S.eng)) m.push(["영어", "f-eng"]);
     return m;
   }
@@ -262,7 +311,7 @@
     if (ex) h += '<p class="exnote">예시 점수로 본 결과예요.</p>';
     h += '<div class="res" id="lead" aria-live="polite" aria-atomic="true">' + esc(lab) + '<span class="avg" data-fx="avg" data-fxv="' + o.avg + '" data-fxgood="up" data-fxd="1" data-fxnote="avgd">' + esc(o.avgText) + '</span><span class="fxnote" id="avgd" aria-hidden="true"></span>' +
       '<p class="lead">' + (B27 ? "올해 예측선(입시기관 배치참고표 2곳 평균)과 견줬어요. 예측선이 없는 학과는 작년 70%컷과 견줬어요." : "작년 합격자 100명 중 70번째 점수(70%컷)와 견줬어요.") + ' 안정 ' + fxb("l:good", c.good, 1) + "곳, 적정 " + fxb("l:ok", c.ok) + "곳, 소신 " + fxb("l:try", c["try"]) + "곳이에요.";
-    if (o.estChips && o.estChips.length) h += " " + EPC.cau("추정") + " 가채점은 추정치예요. " + o.estChips.map(function (x) { return esc(x.label + " " + (x.pctLabel || x.message || "")); }).join(" · ") + ".";
+    if (o.estChips && o.estChips.length) h += " " + EPC.cau("추정") + " 원점수로 넣은 점수예요. " + o.estChips.map(function (x) { return esc(x.label + " " + (x.pctLabel || x.message || "")); }).join(" · ") + ".";
     h += "</p>";
     if (c.disqualified > 0) h += '<p class="lead sel">선택과목 때문에 지원할 수 없는 <b data-fx="disq" data-fx0="1" data-fxv="' + c.disqualified + '">' + cnum(c.disqualified) + "곳</b>은 뺐어요.</p>";
     if (c.hold > 0) h += '<p class="lead sel"><b data-fx="hold" data-fx0="1" data-fxv="' + c.hold + '">' + cnum(c.hold) + '곳</b>은 선택과목을 골라야 판정이 나와요. <button type="button" class="lnk" id="pick">선택과목 고르기</button></p>';
@@ -699,7 +748,7 @@
     h += "</ol></div>";
     if (groups.length > SP.lim) h += '<div class="sp-more"><button type="button" class="lnk" id="sp-more">다음 학교 ' + Math.min(STEP, groups.length - SP.lim) + "곳 보기 · 남은 학교 " + cnum(groups.length - SP.lim) + "곳</button></div>";
     h += '<p class="sp-foot">' + (B27 ? "막대는 기준선(올해 예측선)을 가운데에 두고, 70%컷이 해마다 움직인 폭으로 잡은 범위예요(컷 통과 추정과 같은 방법). 학교 순서는 그 학교 모든 학과의 기준선 가운데값이 높은 순이에요." : "막대는 작년 70%컷이 해마다 움직인 폭으로 잡은 범위예요(컷 통과 추정과 같은 방법). 학교 순서는 그 학교 모든 학과의 작년 70%컷 가운데값이 높은 순이에요.") + ' 영어·가산점 때문에 내 점수가 학과마다 조금씩 달라지는 곳은 그만큼 막대를 옮겨 그렸어요.' +
-      (hh ? " 가채점이라 내 점수도 띠(±" + n1(hh) + ")로 그렸어요." : "") + (all.skip ? " 실기·농어촌·과목 보류처럼 추정을 내지 않는 곳은 뺐어요." : "") + " 합격을 보장하지 않아요.</p>";
+      (hh ? " 원점수로 추정한 점수라 내 점수도 띠(±" + n1(hh) + ")로 그렸어요." : "") + (all.skip ? " 실기·농어촌·과목 보류처럼 추정을 내지 않는 곳은 뺐어요." : "") + " 합격을 보장하지 않아요.</p>";
     sec.innerHTML = h; sec.hidden = false;
     EPC.tablist(sec.querySelector('[role="tablist"]'), function (k) { if (k === SP.gun) return; SP.gun = k; SP.lim = STEP; SP.ex = {}; SP.open = null; SP.msg = null; renderSpan(); var tb = sec.querySelector('[role="tab"][aria-selected="true"]'); if (tb) tb.focus(); });
     if (focusId != null) { var fb = sec.querySelector('.sp-row[data-id="' + (window.CSS && CSS.escape ? CSS.escape(String(focusId)) : focusId) + '"]'); if (fb) fb.focus({ preventScroll: true }); }
