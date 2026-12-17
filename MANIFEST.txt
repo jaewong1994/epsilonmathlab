@@ -1,7 +1,9 @@
-app.js	43993	74b7ca6a5506c908
+app.js	44130	3e38bc58e5d1f8d3
 books.html	1424	36b8fa5959ddc352
-cuts.html	1433	df4de04495432afc
+cuts.html	11267	1b4aeab64c2e9e42
+engine/cuts-data.js	32806	a128230cbdb542f3
 engine/ep-chance.js	19776	a4fa57c49f8e3277
+engine/ep-cuts.js	8577	f2018441c9764473
 engine/ep-jungsi.js	214153	8124aec74dcd7987
 engine/jungsi-base2027.js	202542	dd28d43179675f50
 engine/jungsi-data-ext.js	329471	63bc2473d204183f
@@ -9,7 +11,7 @@ engine/jungsi-data.js	595124	7f98ff4f9b1019c8
 engine/jungsi-official.js	444212	80f6c367a16c689c
 engine/jungsi-ratio2027.js	40349	b0bee50a1fa06c0b
 engine/jungsi-susi-links.js	17543	4b8eaaa9f1a20f58
-engine/score2027-data.js	12803	d7667c0ff4dc9a22
+engine/score2027-data.js	13403	220ba95fe4ac0b5b
 index.html	2105	43399d5a17f8b5eb
 jungsi.html	70504	8e2c959fa8896edf
 notice.html	1419	959766e10dc37b06

@@ -45,14 +45,14 @@
     susiGrade: "", susiCat: "인문교과",
     minimum: { kor: "", math: "", eng: "", t1: "", t2: "", track: "all" },
     gyogwaGrade: "",
-    cuts: { exam: "26_6", subject: "", raw: "" },
+    cuts: { exam: "27_su", subject: "", raw: "" },
     entered: { jungsi: false, lines: false, min: false, gyogwa: false, cuts: false }
   };
   /* 예시 값(예시 점수로 보기) */
   EPC.EX = {
     jungsi: { mode: "pct", track: "gen", gender: "m", field: null, tam1: false, pct: { kor: 96, math: 94, t1: 92, t2: 90 }, eng: 2 },
     susiGrade: 2.3, susiCat: "인문교과", minimum: { kor: 2, math: 2, eng: 2, t1: 2, t2: 3, track: "all" }, gyogwaGrade: 2.35,
-    cuts: { exam: "26_6", subject: "미적분", raw: 77 }
+    cuts: { exam: "27_su", subject: "미적분", raw: 77 }
   };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function merge(d, s) {
@@ -70,6 +70,7 @@
     if (s && typeof s === "object") {
       merge(d, s);
       if (!s.entered || typeof s.entered !== "object") d.entered = { jungsi: "example", lines: "example", min: "example", gyogwa: "example", cuts: "example" };
+      if (d.entered.cuts !== true) d.cuts.exam = EPC.DEF.cuts.exam;   // 등급컷을 직접 고른 적 없으면 기본 시험(수능)으로
       ["mathSubj", "t1Subj", "t2Subj"].forEach(function (k) { if (!d.jungsi[k]) delete d.jungsi[k]; });
     }
     return d;
@@ -102,7 +103,7 @@
 
   /* 머리·바닥 */
   /* 1차 공개(12-08): 정시 지원만 연다. soon 이 붙은 메뉴는 '준비 중'으로 보이고 누를 수 없다. 열 때는 soon 만 지운다 */
-  var MENU = [["jungsi.html", "정시 지원"], ["susi.html", "수시 지원", "soon"], ["cuts.html", "등급컷", "soon"], ["report.html", "종합 리포트", "soon"], ["books.html", "교재", "soon"], ["notice.html", "자료실", "soon"]];
+  var MENU = [["jungsi.html", "정시 지원"], ["susi.html", "수시 지원", "soon"], ["cuts.html", "등급컷"], ["report.html", "종합 리포트", "soon"], ["books.html", "교재", "soon"], ["notice.html", "자료실", "soon"]];
   EPC.MENU = MENU;
   EPC.mount = function (page) {
     var m = document.getElementById("mast");
