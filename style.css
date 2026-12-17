@@ -808,6 +808,7 @@ table.t tr.sel td:first-child{border-left:3px solid var(--ink)}
 .sin .rl.r4{grid-row:4}
 .sin.sc .gc{grid-row:1/5}
 .sin.sc input.fld::placeholder{font-size:14px;font-weight:400}
+.sin.sc input.fld.auto{color:var(--sub);font-weight:500}
 .fine.under-in .scw{display:block;color:var(--warn)}
 .sin .fld{min-height:40px;width:100%;text-align:left}
 .sin input.fld{font-size:20px;font-weight:600;letter-spacing:-.01em}

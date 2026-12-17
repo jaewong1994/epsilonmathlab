@@ -55,6 +55,8 @@
   /* 12-17 2027 수능 확정 성적 변환(score2027-data.js): 있으면 성적표 방식에서 표준점수를 받아 백분위·등급을 찾는다 */
   var SC = (window.SCORE2027 && typeof SCORE2027.pctOf === "function") ? SCORE2027 : null;
   function stdOf() { if (!S.std) S.std = { kor: "", math: "", t1: "", t2: "" }; return S.std; }
+  /* 12-17 표준점수↔백분위 연동: 줄마다 마지막에 고친 칸(src)이 기준이고, 다른 칸은 평가원 확정표로 채운다 */
+  function srcOf() { if (!S.src) S.src = { kor: "", math: "", t1: "", t2: "" }; return S.src; }
   EPC.mount("jungsi.html");
   var meta = EP.jungsi.meta, subj = EP.jungsi.subjects();
   var T = { q: "", uni: "", sort: "diff", track: "전체", gun: "가", hard: false, fq: "", funi: "", fsort: "diff", flim: 10 };
@@ -125,44 +127,86 @@
     scNote();
     if (focusId && $(focusId)) $(focusId).focus();
   }
-  /* 성적표 방식: 표준점수 → 백분위·등급(평가원 확정 도수분포·등급 구분 표준점수). 탐구는 과목을 골라야 찾는다 */
+  /* 성적표 방식: 표준점수 ↔ 백분위·등급(평가원 확정 도수분포·등급 구분 표준점수). 탐구는 과목을 골라야 찾는다 */
+  function areaK(k) { return AREAS.filter(function (x) { return x.k === k; })[0]; }
+  /* 백분위 → 표준점수. 같은 백분위가 여러 점수면 lo~hi, 올해 없는 백분위면 가장 가까운 점수(approx) */
+  function stdFromPct(subj, p) {
+    var t = SC.t[SC.areaOf(subj)]; if (!t || !(p >= 0 && p <= 100)) return null;
+    var lo = null, hi = null, best = null, bd = 1e9;
+    t.p.forEach(function (x) {
+      if (x[1] === p) { if (lo === null || x[0] < lo) lo = x[0]; if (hi === null || x[0] > hi) hi = x[0]; }
+      var d = Math.abs(x[1] - p); if (d < bd || (d === bd && x[0] < best)) { bd = d; best = x[0]; }
+    });
+    return lo !== null ? { lo: lo, hi: hi, approx: false } : { lo: best, hi: best, approx: true };
+  }
   function scInfo(k) {
-    var a = AREAS.filter(function (x) { return x.k === k; })[0], std = stdOf()[k], subj = a.tam ? S.est[a.sk] : a.n;
-    var r = { std: EPC.empty(std) ? null : Number(std), pctIn: EPC.empty(S.pct[k]) ? null : Number(S.pct[k]), auto: null, grade: null, err: "" };
-    if (!SC || r.std === null) return r;
+    var a = areaK(k), subj = a.tam ? S.est[a.sk] : a.n, sd = stdOf()[k], pc = S.pct[k], src = srcOf()[k];
+    var r = { src: "", inS: EPC.empty(sd) ? null : Number(sd), inP: EPC.empty(pc) ? null : Number(pc), std: null, lo: null, hi: null, pct: null, grade: null, gradeHi: null, err: "", approx: false };
+    if (src === "std" && r.inS === null) src = "";
+    if (src === "pct" && r.inP === null) src = "";
+    if (!src) src = r.inP !== null ? "pct" : r.inS !== null ? "std" : "";   // 연동 전에 저장한 값: 백분위를 넣었으면 그 값이 기준
+    r.src = src;
+    if (!SC || !src) return r;
+    if (src === "pct") r.pct = (r.inP >= 0 && r.inP <= 100) ? r.inP : null;
     if (a.tam && !subj) { r.err = "nosubj"; return r; }
     var t = SC.t[SC.areaOf(subj)];
-    r.auto = SC.pctOf(subj, r.std);
-    if (r.auto === null) { r.err = "range"; r.lo = t.min; r.hi = t.max; return r; }
-    r.grade = SC.gradeOf(subj, r.std);
-    if (!SC.has(subj, r.std)) r.err = "gap";
+    if (src === "std") {
+      r.std = r.lo = r.hi = r.inS; r.pct = SC.pctOf(subj, r.inS);
+      if (r.pct === null) { r.err = "range"; r.min = t.min; r.max = t.max; return r; }
+      if (!SC.has(subj, r.inS)) r.err = "gap";
+    } else {
+      if (r.pct === null) { r.err = "prange"; return r; }
+      if (r.inS !== null && SC.pctOf(subj, r.inS) === r.pct) r.std = r.lo = r.hi = r.inS;   // 성적표의 표준점수와 맞으면 그대로
+      else { var f = stdFromPct(subj, r.pct); r.lo = f.lo; r.hi = f.hi; r.std = f.lo; r.approx = f.approx; }
+    }
+    r.grade = SC.gradeOf(subj, r.lo); r.gradeHi = SC.gradeOf(subj, r.hi);   // 범위면 낮은 점수의 등급으로 본다
     return r;
   }
-  function pctUse(k) { var r = scInfo(k); return r.pctIn !== null ? r.pctIn : r.auto; }
+  function pctUse(k) { return scInfo(k).pct; }
+  /* 기준이 아닌 칸에 확정표 값을 채운다(기준 칸·입력 중인 칸은 건드리지 않는다) */
+  function syncRows() {
+    AREAS.forEach(function (a) {
+      var r = scInfo(a.k), se = $("f-" + a.k + "Std"), pe = $("f-" + a.k); if (!se || !pe) return;
+      se.classList.toggle("auto", r.src === "pct"); pe.classList.toggle("auto", r.src === "std");
+      se.placeholder = "표준점수"; pe.placeholder = "백분위";
+      var act = document.activeElement, put = function (el, v) { if (el !== act) el.value = v; };
+      if (r.src === "std") put(pe, r.pct !== null ? r.pct : "");
+      else if (r.src === "pct") { put(se, r.std !== null && r.lo === r.hi ? r.std : ""); if (r.lo !== null && r.lo !== r.hi) se.placeholder = r.lo + "~" + r.hi; }
+      else { put(se, ""); put(pe, ""); }
+    });
+  }
   function scNote() {
     var el = $("scnote"); if (!el) return;
+    syncRows();
     var parts = [], warn = [];
     AREAS.forEach(function (a) {
-      var r = scInfo(a.k), pi = $("f-" + a.k);
-      if (pi) pi.placeholder = r.auto !== null ? String(r.auto) : "백분위";
-      if (r.std === null) return;
+      var r = scInfo(a.k); if (!r.src) return;
       var nm = a.tam ? (S.est[a.sk] ? EPC.vis(S.est[a.sk]) : a.n) : a.n;
-      if (r.err === "nosubj") { warn.push(a.n + ": 과목을 골라야 백분위를 찾을 수 있어요"); return; }
-      if (r.err === "range") { warn.push(nm + " 표준점수 " + r.std + "점: 올해 나올 수 있는 범위(" + r.lo + "~" + r.hi + "점) 밖이에요"); return; }
+      if (r.err === "nosubj") { warn.push(r.src === "std" ? a.n + ": 과목을 골라야 백분위를 찾을 수 있어요" : a.n + ": 과목을 고르면 표준점수와 등급도 찾아요"); return; }
+      if (r.err === "range") { warn.push(nm + " 표준점수 " + r.std + "점: 올해 나올 수 있는 범위(" + r.min + "~" + r.max + "점) 밖이에요"); return; }
+      if (r.err === "prange") { warn.push(nm + " 백분위는 0~100 사이로 넣어 주세요"); return; }
       if (r.err === "gap") warn.push(nm + " 표준점수 " + r.std + "점: 올해 성적표에 없는 점수예요. 다시 확인해 주세요");
-      if (r.pctIn !== null && r.pctIn !== r.auto) warn.push(nm + " 표준점수 " + r.std + "점 → 확정 백분위 " + r.auto + " (넣은 값 " + r.pctIn + "). 넣은 백분위로 계산해요");
-      parts.push(nm + " " + r.std + " → 백분위 " + (r.pctIn !== null ? r.pctIn : r.auto) + " · " + r.grade + "등급");
+      if (r.approx) warn.push(nm + " 백분위 " + r.pct + ": 올해 성적표에 없는 값이라 가장 가까운 표준점수로 잡았어요");
+      var gr = r.grade === r.gradeHi ? r.grade + "등급" : r.gradeHi + "~" + r.grade + "등급";
+      parts.push(r.src === "std" ? nm + " 표준점수 " + r.std + " → 백분위 " + r.pct + " · " + gr
+        : nm + " 백분위 " + r.pct + " → 표준점수 " + (r.approx ? "약 " : "") + (r.lo === r.hi ? r.lo : r.lo + "~" + r.hi) + " · " + gr);
     });
-    el.innerHTML = (parts.length ? esc(parts.join(" · ")) + "." : "백분위를 비워 두면 표준점수로 평가원 확정 백분위를 찾아 넣어요.") +
+    el.innerHTML = (parts.length ? esc(parts.join(" · ")) + "." : "표준점수나 백분위 중 하나만 넣어도 다른 칸은 평가원 확정 자료로 바로 채워요.") +
       (warn.length ? '<span class="scw">' + warn.map(esc).join(". ") + ".</span>" : "");
+  }
+  /* 고친 칸이 그 줄의 기준. 한 칸을 비우면 그 줄을 비워 새로 넣게 한다 */
+  function linkSrc(k, which, cleared) {
+    if (!SC || S.mode === "est") return;
+    if (cleared) { S.pct[k] = ""; stdOf()[k] = ""; srcOf()[k] = ""; }
+    else srcOf()[k] = which;
   }
   function readCond(t) {
     var id = t.id || "", k = id.slice(2);
     if (t.name === "mode") { S.mode = t.value; return "mode"; }
     if (id.indexOf("f-") !== 0) return false;
     var v = t.type === "checkbox" ? t.checked : t.value;
-    if (/^(kor|math|t1|t2)$/.test(k)) S.pct[k] = v === "" ? "" : Number(v);
-    else if (/^(kor|math|t1|t2)Std$/.test(k)) stdOf()[k.slice(0, -3)] = v === "" ? "" : Number(v);
+    if (/^(kor|math|t1|t2)$/.test(k)) { S.pct[k] = v === "" ? "" : Number(v); linkSrc(k, "pct", v === ""); }
+    else if (/^(kor|math|t1|t2)Std$/.test(k)) { stdOf()[k.slice(0, -3)] = v === "" ? "" : Number(v); linkSrc(k.slice(0, -3), "std", v === ""); }
     else if (/Raw$/.test(k)) S.est[k] = v === "" ? "" : Number(v);
     else if (/Subj$/.test(k)) {
       S.est[k] = v;
@@ -219,7 +263,7 @@
   function missing() {
     var m = [], est = S.mode === "est";
     [["kor", "국어"], ["math", "수학"], ["t1", "탐구 1"], ["t2", "탐구 2"]].forEach(function (a) {
-      if (!est && SC) { var r = scInfo(a[0]); if (r.pctIn === null && r.auto === null) m.push(r.err === "nosubj" ? [a[1] + " 과목", "f-" + a[0] + "Subj"] : [a[1] + (r.err === "range" ? " 표준점수" : ""), "f-" + a[0] + "Std"]); return; }
+      if (!est && SC) { var r = scInfo(a[0]); if (r.pct === null) m.push(r.err === "nosubj" ? [a[1] + " 과목", "f-" + a[0] + "Subj"] : r.err === "prange" ? [a[1] + " 백분위", "f-" + a[0]] : [a[1] + (r.err === "range" ? " 표준점수" : ""), "f-" + a[0] + "Std"]); return; }
       if (EPC.empty(est ? S.est[a[0] + "Raw"] : S.pct[a[0]])) m.push([a[1], "f-" + a[0] + (est ? "Raw" : "")]);
     });
     if (EPC.empty(S.eng)) m.push(["영어", "f-eng"]);
