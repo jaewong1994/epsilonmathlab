@@ -1,8 +1,9 @@
 /* ep-jungsi.js — EP.jungsi (2027 정시 지원 조합 계산 엔진)
  * 원본: 「2027 정시 지원 조합」 index.html (정시좌표 데이터·로직 사용 허락). 아래 "원본 N행" 표시 구간은 원본 코드를 한 글자도 바꾸지 않고 옮겼다.
  * 바꾼 것은 오직 (1) 화면 입력 칸($("inKor") 등)을 같은 이름의 가짜 칸으로 대체한 것, (2) 렌더 함수가 DOM에 쓰던 결과를 데이터로 꺼내는 글루 코드.
- * 필요한 데이터 스크립트(먼저 불러올 것): jungsi-data.js, jungsi-data-ext.js, (선택) jungsi-base2027.js, (선택) score2027-data.js, jungsi-official.js, jungsi-ratio2027.js, jungsi-susi-links.js
+ * 필요한 데이터 스크립트(먼저 불러올 것): jungsi-data.js, jungsi-data-ext.js, (선택) jungsi-base2027.js, (선택) score2027-data.js, (선택) jungsi-bonus2027.js, jungsi-official.js, jungsi-ratio2027.js, jungsi-susi-links.js
  * jungsi-base2027.js(올해 예측선)를 불러오면 판정 기준선이 올해 예측선으로 바뀐다. 없으면 원본과 똑같이 작년 70%컷으로 판정한다(tools/base2027_patch.js).
+ * jungsi-bonus2027.js(과목 가산점 규칙)를 불러오면 가산을 받지 못하는 과목 선택만큼 판정 차이를 깎는다. 없으면 원본처럼 가산점을 넣지 않는다(tools/bonus2027_patch.js).
  * score2027-data.js(2027 수능 확정 성적 변환)를 불러오면 원점수 방식이 확정 도수분포로 백분위를 찾고, 성적표 방식은 grades 로 등급합 최저를 본다. 없으면 원래 가채점 변환(tools/score2027_patch.js).
  * 자동 생성 파일이다(생성기는 작업 폴더). 직접 고치지 말고 ENGINE.md를 볼 것.
  */
@@ -36,6 +37,79 @@ function gradesIn(g){
   return o;
 }
 var EST_FIN_WARN = "원점수로 넣은 점수는 추정치입니다. 평가원이 원점수 등급컷을 공개하지 않아 입시기관 추정 원점수 컷으로 표준점수를 잡고, 백분위는 평가원 확정 도수분포에서 찾았습니다. 성적표가 있으면 '성적표' 방식으로 넣어 주세요.";
+/* ---- 과목 가산점(jungsi-bonus2027.js) — 파일이 없으면 모두 원래 계산 그대로 ---- */
+var BN27 = (typeof BONUS2027!=="undefined" && !!BONUS2027 && !!BONUS2027.rules);
+var BN_SCI = ["물리학I","물리학II","화학I","화학II","생명과학I","생명과학II","지구과학I","지구과학II"];
+var BN_N = 0;
+if(BN27){ Object.keys(BONUS2027.rules).forEach(function(u){ var any=false; BONUS2027.rules[u].forEach(function(x){ x._i = x.inc? new RegExp(x.inc) : null; x._e = x.exc? new RegExp(x.exc) : null; if(!x.na) any=true; }); if(any) BN_N++; }); }
+function bonusRule(r){
+  if(!BN27 || !r) return null;
+  var L = BONUS2027.rules[r.u]; if(!L) return null;
+  var tr = trackOf(r), d = String(r.d), cp = campusOf(r)||"";
+  for(var i=0;i<L.length;i++){
+    var x = L[i];
+    if(x.tr && x.tr!==tr) continue;
+    if(x._i && !x._i.test(d)) continue;
+    if(x._e && x._e.test(d)) continue;
+    if(x.xc && cp.indexOf(x.xc)>=0) continue;
+    return x;
+  }
+  return null;
+}
+function bonusMine(){
+  var ts = state.tamSubj||[], tc = state.tamCombo, sub = state.sub, a = state.avg, kinds = null;
+  if(ts.length===2) kinds = ts.map(function(s){ return BN_SCI.indexOf(s)>=0? "sci" : "soc"; });
+  else if(tc==="sci2") kinds = ["sci","sci"]; else if(tc==="soc2") kinds = ["soc","soc"]; else if(tc==="sci1") kinds = ["sci","soc"];
+  var T = (sub && sub[2]!==null && sub[2]!==undefined && sub[3]!==null && sub[3]!==undefined)? [sub[2], sub[3]] : (a!==null && a!==undefined? [a, a] : null);
+  if(T && ts.length!==2 && tc==="sci1") T = [(T[0]+T[1])/2, (T[0]+T[1])/2];
+  var M = (sub && sub[1]!==null && sub[1]!==undefined)? sub[1] : a;
+  return { kinds:kinds, T:T, M:(M===undefined? null : M), ms:state.mathSubj||null };
+}
+function bonusAdjInfo(r){
+  var x = bonusRule(r); if(!x) return null;
+  var me = bonusMine();
+  if(x.na){
+    var full = !!(me.kinds && me.kinds[0]==="sci" && me.kinds[1]==="sci") && (x.need!=="full" || (me.ms==="미적분" || me.ms==="기하"));
+    return { na:true, rule:x, show: !!(me.kinds || me.ms) && !full };
+  }
+  var tot = x.w[0]+x.w[1]+x.w[2], wm = x.w[1]/tot, wt = x.w[2]/tot;
+  var lt = 0, lm = 0, what = [];
+  if(me.kinds && me.T){
+    ["sci","soc"].forEach(function(K){
+      var rate = x[K]; if(!rate) return;
+      var own = [me.kinds[0]===K, me.kinds[1]===K], l = 0;
+      if(x.all2){ if(!(own[0]&&own[1])) l = wt*rate*(me.T[0]+me.T[1])/2; }
+      else { for(var j=0;j<2;j++) if(!own[j]) l += wt*rate*me.T[j]/2; }
+      if(l>0){ lt += l; what.push(K==="sci"? "과탐" : "사탐"); }
+    });
+  }
+  if(x.math && me.ms && me.M!==null){
+    var okM = x.calc? me.ms==="미적분" : (me.ms==="미적분" || me.ms==="기하");
+    if(!okM){ lm = wm*x.math*me.M; what.push("수학"); }
+  }
+  return { adj:-(lt+lm), lt:-lt, lm:-lm, what:what, rule:x };
+}
+function bonusAdjOf(r){ var i = bonusAdjInfo(r); return (i && !i.na)? i.adj : 0; }
+/* 배지: null 이면 원본 일반 안내로 넘긴다 */
+function bnBadge(r){
+  if(!BN27) return null;
+  if(isPractical(r)) return "";
+  var i = bonusAdjInfo(r);
+  if(!i) return (typeof RATIO2027!=="undefined" && RATIO2027[r.u])? "" : null;
+  if(i.na) return i.show? '<span class="verdict v-hard" style="font-size:12px;padding:2px 8px">가산점 확인 필요</span>' : "";
+  if(i.adj<=-0.05) return '<span class="verdict v-hard" style="font-size:12px;padding:2px 8px">'+i.what.join("·")+' 가산 미적용 '+fmtDiff(i.adj)+'점</span>';
+  return "";
+}
+/* 안내 문장(평문으로도 쓰임): null 이면 원본 일반 안내로 넘긴다 */
+function bnNote(r){
+  if(!BN27) return null;
+  if(isPractical(r)) return "";
+  var i = bonusAdjInfo(r);
+  if(!i) return (typeof RATIO2027!=="undefined" && RATIO2027[r.u])? "" : null;
+  if(i.na) return i.show? i.rule.na : "";
+  if(i.adj<=-0.05) return r.u+" "+i.rule.g+" 가산점: "+i.rule.txt+". 내 과목 선택으로는 "+i.what.join("·")+" 가산을 받지 못해, 가산을 받는 지원자와의 차이를 평균백분위로 근사한 "+fmtDiff(i.adj)+"점을 판정에 반영했습니다.";
+  return "";
+}
 
 /* ===== 원본 613~1368행 (상태·결격규칙·영어보정·판정·분야·가채점 변환) ===== */
       var inKor=$("inKor"), inMath=$("inMath"), inT1=$("inT1"), inT2=$("inT2"), inEng=$("inEng");
@@ -431,8 +505,11 @@ var EST_FIN_WARN = "원점수로 넣은 점수는 추정치입니다. 평가원�
       function fmt(n,d){ if(n===null||n===undefined||isNaN(n)) return "—"; return Number(n).toFixed(d===undefined?0:d); }
       function engBreakHtml(r, rawDiff){
         var info = engAdjInfo(r);
-        if(info && !info.na && info.adj && state.eng!==null && state.eng!==undefined && Math.abs(info.adj)>=0.05){
-          return ' <span style="color:var(--ink3)">(단순 차이 '+fmtDiff(rawDiff)+' · 영어 보정 '+fmtDiff(info.adj)+')</span>';
+        var bnA = BN27? bonusAdjOf(r) : 0, bkParts = [];
+        if(info && !info.na && info.adj && state.eng!==null && state.eng!==undefined && Math.abs(info.adj)>=0.05) bkParts.push('영어 보정 '+fmtDiff(info.adj));
+        if(Math.abs(bnA)>=0.05) bkParts.push('가산 보정 '+fmtDiff(bnA));
+        if(bkParts.length){
+          return ' <span style="color:var(--ink3)">(단순 차이 '+fmtDiff(rawDiff)+' · '+bkParts.join(' · ')+')</span>';
         }
         return "";
       }
@@ -550,7 +627,7 @@ var EST_FIN_WARN = "원점수로 넣은 점수는 추정치입니다. 평가원�
       }
       function effectiveDiff(diff, r){
         if(diff===null||diff===undefined||isNaN(diff)) return diff;
-        return diff + engAdjOf(r);
+        return diff + engAdjOf(r) + (BN27? bonusAdjOf(r) : 0);
       }
       /* 추천 정렬 (자동 추천·대안 추천, 그리고 군별 목록의 '추천순' 정렬에서 그룹 안 정렬로 재사용):
          1차는 내 백분위와의 유효 차이 근접을 2점 단위 구간으로 묶어 비교한다(같은 구간 안에서는 차이 순서를 무시).
@@ -611,6 +688,7 @@ var EST_FIN_WARN = "원점수로 넣은 점수는 추정치입니다. 평가원�
         base.effDiff = eff;
         var ea = engAdjOf(r);
         if(ea<0) base.engAdj = ea;
+        if(BN27){ var bna = bonusAdjOf(r); if(bna<0) base.bonusAdj = bna; }
         return base;
       }
 
@@ -1006,6 +1084,7 @@ var EST_FIN_WARN = "원점수로 넣은 점수는 추정치입니다. 평가원�
         return "";
       }
       function tamBadgeHtml(r){
+        var bnb = bnBadge(r); if(bnb!==null) return bnb;
         if(!state.tamCombo||state.tamCombo==="sci2"||isPractical(r)) return "";
         if(trackOf(r)!=="자연") return "";
         return '<span class="verdict v-hard" style="font-size:12px;padding:2px 8px">과탐 가산점 미적용</span>';
@@ -1020,6 +1099,7 @@ var EST_FIN_WARN = "원점수로 넣은 점수는 추정치입니다. 평가원�
         return "";
       }
       function tamWarnLine(r){
+        var bnw = bnNote(r); if(bnw!==null) return bnw? '<div class="engline">'+bnw+'</div>' : "";
         if(!state.tamCombo||state.tamCombo==="sci2"||isPractical(r)) return "";
         if(trackOf(r)!=="자연") return "";
         return '<div class="engline">'+(state.tamCombo==="soc2"? '사회탐구 2과목 응시 — 과학탐구 가산점이 있는 대학에서는 가산점을 받지 못해 실제 판정이 이보다 낮아질 수 있습니다.' : '과학탐구 1과목만 응시 — 과탐 2과목 가산 조건이 있는 대학에서는 가산점을 받지 못해 실제 판정이 이보다 낮아질 수 있습니다.')+'</div>';
@@ -1539,7 +1619,7 @@ function rowOut(r){
     id:id, u:r.u, d:r.d, gun:r.g, campus:campusOf(r), field:fieldOf(r), track:trackOf(r),
     quota:r.n, quotaLast:r.n26||null, quotaText:nBoth(r), cut70:r.p70, cut50:r.p50, cutLabel:CW(r), cutLast:P26(r), base27:!!r.b27,
     comp:r.comp===undefined?null:r.comp, chu:r.chu===undefined?null:r.chu, ratio:r.ratio===undefined?null:r.ratio,
-    diff:diff, effDiff:effDiff, engAdj:(function(){ var e=engAdjOf(r); return e<0? e : 0; })(),
+    diff:diff, effDiff:effDiff, engAdj:(function(){ var e=engAdjOf(r); return e<0? e : 0; })(), bonusAdj:(BN27? (Math.round(bonusAdjOf(r)*100)/100 || 0) : 0),
     verdict: v? v.k : null, verdictLabel: v? v.label : null, estimated: state.mode==="est",
     say: v? T(verdictSayHtml(v, r)) : "",
     status:status, statusLabel:statusLabel,
@@ -1892,6 +1972,7 @@ function detail(id, inp){
     notes.push("작년 70% 지점 학생 영어 "+fmt(r.eng)+"등급"
       + (state.eng!==null? " · 내 영어 "+state.eng+"등급" + (function(){ var i=engAdjInfo(r); if(!i) return ""; if(i.na) return " (영어 반영 방식을 고정 환산할 수 없어 판정에 반영하지 못했습니다)"; return " (판정에 영어 "+fmtDiff(i.adj)+"점 반영)"; })() : ""));
   }
+  if(BN27){ var bnD = bnNote(r); if(bnD) notes.push(bnD); }
   if(r.u==="서강대학교" && r.p70_25!==null&&r.p70_25!==undefined){
     notes.push("전년(2025) 70% 지점 "+fmt(r.p70_25,1)+" 서강대 입학처 원문 정정값"
       + (r.dcut!==null&&r.dcut!==undefined? " · 1년 새 컷 변화 "+fmtDiff(r.dcut)+"점":"")
@@ -2004,7 +2085,7 @@ var META = (function(){
     sources: sources,
     sourceFooter: "출처 · 한국대학교육협의회 대입정보포털 ‘어디가’ 공시 2026학년도 정시 전형결과(최종등록자 기준), 2025학년도 공시(전년 대조용 — 서강대는 서강대 입학처 2025 입시결과 원문으로 정정, 그 밖의 대학은 원문 대조 전까지 컷 변화 신호를 표시하지 않음 — 단, 경상국립대·성신여대는 원문 대조를 마쳐 급등 표시 중) · 가채점 변환은 메가스터디·EBSi·종로학원·유웨이·이투스·대성마이맥·진학사 예상 등급컷(2026-11-19~20 발표분, 전부 예상치) 기준",
     disclaimer: "이 페이지는 "+(B27?"작년 공시 데이터와 올해 입시기관 배치참고표 평균을":"작년 공시 데이터를")+" 바탕으로 한 참고용 대조 도구입니다. 합격 가능성을 확정하거나 보장하지 않으며, 최종 지원 결정은 각 대학 2027학년도 모집요강과 공식 발표를 기준으로 하시기 바랍니다.",
-    privacyNotes: ["※ 판정은 "+(B27?"올해 예측선(2027 수능 실채점 배치참고표 2곳 평균 · 짝이 없는 학과는 작년 최종등록자 70%컷)":"작년(2026학년도) 최종등록자 70%컷")+"과의 단순 비교로 만든 참고용입니다. 대학별 반영비율·과학탐구 가산점은 반영되지 않았고, 영어는 각 대학 요강·입학처 공지의 등급표(감점·비율·반영점수·변환표준점수)를 평균백분위로 근사 환산하되, 작년 합격생 평균 영어 등급과 비교한 상대 보정으로 반영했습니다. "+(F27? "올해 영어 1등급 비율은 "+SCORE2027.eng[0]+"%(평가원 확정, 작년 3.11%)라 올해 등급은 작년 등급 분포에서의 위치로 환산해 비교했습니다." : "올해 영어가 쉬워(1등급 비율 예상 약 8%, 작년 3.11%) 올해 등급은 작년 등급 분포에서의 위치로 환산해 비교했으며, 올해 분포는 입시기관 예상 기준이라 12월 11일 평가원 확정 발표 후 교체할 예정입니다.")+" 응시 자격(결격) 조건이 있는 모집단위는 입력한 선택과목·탐구 구성·등급으로 판정해, 결격이 확정되면 결과에서 제외하고 판정이 어려운 경우에는 경고로 표시했습니다. "+(F27? "원점수 방식은 추정치입니다(원점수 등급컷은 평가원 비공개). 지원 전 각 대학 모집요강과 성적표 점수로 다시 확인하세요." : "가채점 변환은 추정치입니다. 실제 성적 발표 후 각 대학 모집요강과 백분위로 다시 확인하세요.")+"","입력한 점수는 이 기기 안에서만 계산되며 서버로 전송되지 않습니다. 편의를 위해 입력값은 이 기기(브라우저)에만 자동 저장됩니다."],
+    privacyNotes: ["※ 판정은 "+(B27?"올해 예측선(2027 수능 실채점 배치참고표 2곳 평균 · 짝이 없는 학과는 작년 최종등록자 70%컷)":"작년(2026학년도) 최종등록자 70%컷")+"과의 단순 비교로 만든 참고용입니다. "+(BN27? "대학별 반영비율은 반영되지 않았고, 과목 가산점(과탐·사탐·미적분·기하)은 요강을 확인한 "+BN_N+"개 대학만 평균백분위로 근사해 반영했으며(가산을 받는 과목 조합이 기준), 영어는" : "대학별 반영비율·과학탐구 가산점은 반영되지 않았고, 영어는")+" 각 대학 요강·입학처 공지의 등급표(감점·비율·반영점수·변환표준점수)를 평균백분위로 근사 환산하되, 작년 합격생 평균 영어 등급과 비교한 상대 보정으로 반영했습니다. "+(F27? "올해 영어 1등급 비율은 "+SCORE2027.eng[0]+"%(평가원 확정, 작년 3.11%)라 올해 등급은 작년 등급 분포에서의 위치로 환산해 비교했습니다." : "올해 영어가 쉬워(1등급 비율 예상 약 8%, 작년 3.11%) 올해 등급은 작년 등급 분포에서의 위치로 환산해 비교했으며, 올해 분포는 입시기관 예상 기준이라 12월 11일 평가원 확정 발표 후 교체할 예정입니다.")+" 응시 자격(결격) 조건이 있는 모집단위는 입력한 선택과목·탐구 구성·등급으로 판정해, 결격이 확정되면 결과에서 제외하고 판정이 어려운 경우에는 경고로 표시했습니다. "+(F27? "원점수 방식은 추정치입니다(원점수 등급컷은 평가원 비공개). 지원 전 각 대학 모집요강과 성적표 점수로 다시 확인하세요." : "가채점 변환은 추정치입니다. 실제 성적 발표 후 각 대학 모집요강과 백분위로 다시 확인하세요.")+"","입력한 점수는 이 기기 안에서만 계산되며 서버로 전송되지 않습니다. 편의를 위해 입력값은 이 기기(브라우저)에만 자동 저장됩니다."],
     credit: "데이터 정리와 판정 로직은 정시좌표(빡쌤수학, pparkssammath.vercel.app)에서 사용 허락을 받아 가져왔습니다.",
     creditShort: "데이터 정리와 판정 로직은 정시좌표(빡쌤수학)에서 사용 허락을 받아 가져왔습니다.",
     bands: [ {k:"good",label:"안정",min:0.5}, {k:"ok",label:"적정",min:-1}, {k:"try",label:"소신",min:-3}, {k:"hard",label:"도전",min:-4}, {k:"lotto",label:"로또",min:-7} ],
